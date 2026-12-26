@@ -135,12 +135,14 @@ export function openAccount(redraw: () => void, posters: () => void) {
     </form>
     <h3 class="mt-6 text-[17px]">Üyeler</h3>
     <ul data-members class="mt-2"></ul>
-    <form data-add class="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+    <form data-add class="mt-4 grid gap-3 sm:grid-cols-2">
       <label class="lbl">E-posta<input name="email" type="email" required autocomplete="off" class="box" /></label>
       <label class="lbl">Sitede görünecek ad<input name="name" maxlength="40" required autocomplete="off" class="box" /></label>
-      <button class="btn btn-main">Üye yap</button>
+      <label class="lbl">İlk şifresi<input name="pass" type="text" minlength="8" maxlength="72" required autocomplete="off" class="box" /></label>
+      <button class="btn btn-main self-end">Üye ekle</button>
     </form>
-    <p class="mt-2 text-[13px] text-mute">Önce Supabase'de Authentication, Users, Add user ile hesabı aç, sonra e-postasını buraya yaz.</p>` : ''}
+    <p class="mt-2 text-[13px] text-mute">Bu e-postayı ve şifreyi ona ver. Girdikten sonra şifresini buradan kendisi değiştirebilir.</p>
+    <p data-addstate class="mt-2 min-h-5 text-[13px] text-ink" aria-live="polite"></p>` : ''}
     <p data-state class="mt-3 min-h-5 text-[13px] text-mute" aria-live="polite"></p>
     <button type="button" data-out class="btn mt-3">Çıkış yap</button>
   ${CLOSE}</div>`;
@@ -209,8 +211,16 @@ export function openAccount(redraw: () => void, posters: () => void) {
       e.preventDefault();
       const form = e.currentTarget as HTMLFormElement;
       const d = new FormData(form);
-      try { await store.addMember(String(d.get('email')), String(d.get('name'))); form.reset(); draw(); redraw(); say('Üye eklendi.'); }
-      catch (err) { say(`Eklenemedi: ${message(err)}`); }
+      const btn = form.querySelector('button')!;
+      const tell = (s: string) => { find('[data-addstate]').textContent = s; };
+      const name = String(d.get('name')).trim();
+      btn.disabled = true;
+      try {
+        const fresh = await store.addMember(String(d.get('email')), name, String(d.get('pass')));
+        form.reset(); draw(); redraw();
+        tell(fresh ? `${name} eklendi, artık giriş yapabilir.` : `${name} eklendi. Bu e-postanın hesabı zaten vardı, eski şifresiyle girer.`);
+      } catch (err) { tell(`Eklenemedi: ${message(err)}`); }
+      btn.disabled = false;
     });
   }
   show();

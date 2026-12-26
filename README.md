@@ -23,7 +23,7 @@ Sonra tarayıcıda http://localhost:4321/cellist adresini aç.
 2. `supabase/cellist.sql` dosyasının tamamını yapıştırıp Run'a bas. Cellocation tablolarına dokunmaz; Cellocation yöneticisi burada da yönetici olur.
 3. Siteye Cellocation panelindeki e-posta ve şifreyle gir.
 
-Yeni üye: Supabase'de Authentication, Users, Add user ile hesabı aç, sonra sitede sağ üstteki hesap düğmesinden üye yap.
+Yeni üye: sitede sağ üstteki hesap düğmesinden e-posta, ad ve ilk şifreyle eklenir.
 
 ## Afişler
 

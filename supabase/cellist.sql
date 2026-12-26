@@ -53,17 +53,38 @@ language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.cl_members where user_id = (select auth.uid()) and is_admin);
 $$;
 
--- Yönetici, Supabase'de açılmış bir hesabı e-postasıyla üye yapar
-create or replace function public.cl_add_member(p_email text, p_name text) returns void
+-- Yönetici siteden yeni üye ekler: hesap yoksa açar, varsa şifresine dokunmadan üye yapar.
+-- Dönen değer: 'yeni' ya da 'vardi'
+drop function if exists public.cl_add_member(text, text);
+create or replace function public.cl_create_member(p_email text, p_name text, p_password text) returns text
 language plpgsql security definer set search_path = '' as $$
-declare uid uuid;
+declare
+  uid  uuid;
+  mail text := lower(trim(p_email));
+  sonuc text := 'vardi';
 begin
   if not public.cl_is_admin() then raise exception 'yetki yok'; end if;
-  select id into uid from auth.users where lower(email) = lower(trim(p_email));
-  if uid is null then raise exception 'hesap yok'; end if;
+  if mail !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' then raise exception 'e-posta hatali'; end if;
+  select id into uid from auth.users where lower(email) = mail limit 1;
+  if uid is null then
+    if length(p_password) < 8 or octet_length(p_password) > 72 then raise exception 'sifre hatali'; end if;
+    uid := gen_random_uuid();
+    insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+      raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+      confirmation_token, recovery_token, email_change_token_new, email_change)
+    values ('00000000-0000-0000-0000-000000000000', uid, 'authenticated', 'authenticated', mail,
+      extensions.crypt(p_password, extensions.gen_salt('bf')), now(),
+      '{"provider":"email","providers":["email"]}', '{}', now(), now(), '', '', '', '');
+    insert into auth.identities (provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+    values (uid::text, uid, jsonb_build_object('sub', uid::text, 'email', mail, 'email_verified', true), 'email', now(), now(), now());
+    sonuc := 'yeni';
+  end if;
   insert into public.cl_members (user_id, name) values (uid, trim(p_name))
   on conflict (user_id) do update set name = excluded.name;
+  return sonuc;
 end $$;
+revoke execute on function public.cl_create_member(text, text, text) from public, anon;
+grant execute on function public.cl_create_member(text, text, text) to authenticated;
 
 -- ---------- Güvenlik (Row Level Security) ----------
 alter table public.cl_members enable row level security;
@@ -99,8 +120,8 @@ revoke all on public.cl_members, public.cl_titles, public.cl_entries, public.cl_
 grant select, delete on public.cl_members to authenticated;
 grant select, insert on public.cl_titles to authenticated;
 grant select, insert, update, delete on public.cl_entries, public.cl_notes to authenticated;
-revoke execute on function public.cl_add_member(text, text), public.cl_is_member(), public.cl_is_admin() from public, anon;
-grant execute on function public.cl_add_member(text, text), public.cl_is_member(), public.cl_is_admin() to authenticated;
+revoke execute on function public.cl_is_member(), public.cl_is_admin() from public, anon;
+grant execute on function public.cl_is_member(), public.cl_is_admin() to authenticated;
 
 -- TMDB anahtarı: yönetici yazar, üyeler okur (afiş ve arama için tarayıcı kullanır)
 create table if not exists public.cl_settings (
@@ -124,3 +145,6 @@ grant update on public.cl_titles to authenticated;
 insert into public.cl_members (user_id, name, is_admin)
 select user_id, 'Celil', true from public.admins
 on conflict (user_id) do nothing;
+
+-- Site yeni fonksiyonu hemen görsün
+notify pgrst, 'reload schema';

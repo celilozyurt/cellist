@@ -222,11 +222,19 @@ export async function fillPosters(onProgress: (done: number, total: number) => v
   } finally { filling = false; }
 }
 
-export async function addMember(email: string, name: string) {
-  const { error } = await sb.rpc('cl_add_member', { p_email: email, p_name: name });
-  if (error) throw new Error(error.message === 'hesap yok' ? 'Bu e-postayla açılmış bir hesap yok. Önce Supabase\'de hesabı aç.' : error.message);
-  const { data } = await sb.auth.getSession();
-  if (data.session) await loadMember(data.session);
+const ADD_ERRORS: Record<string, string> = {
+  'yetki yok': 'Üyeyi sadece yönetici ekleyebilir.',
+  'e-posta hatali': 'E-posta adresi hatalı görünüyor.',
+  'sifre hatali': 'Şifre en az 8 karakter olmalı ve çok uzun olmamalı.',
+};
+/** Yeni hesap açıp üye yapar. Hesap zaten varsa şifresine dokunmaz ve false döner. */
+export async function addMember(email: string, name: string, password: string): Promise<boolean> {
+  const { data, error } = await sb.rpc('cl_create_member', { p_email: email, p_name: name, p_password: password });
+  if (error?.code === 'PGRST202') throw new Error('Önce cellist-uye.sql dosyasını Supabase\'de bir kez çalıştır.');
+  if (error) throw new Error(ADD_ERRORS[error.message] ?? error.message);
+  const { data: s } = await sb.auth.getSession();
+  if (s.session) await loadMember(s.session);
+  return data === 'yeni';
 }
 export async function removeMember(userId: string) {
   check(await sb.from('cl_members').delete().eq('user_id', userId));
