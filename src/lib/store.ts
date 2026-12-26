@@ -1,0 +1,144 @@
+// Verinin geldiği yer. Veritabanı bağlıysa Supabase, değilse bellekteki örnek liste.
+// Ekran kodu (app.ts) hangisi olduğunu bilmeden aynı fonksiyonları kullanır.
+import type { Session, SupabaseClient } from '@supabase/supabase-js';
+import * as sample from '../data/sample';
+import { SUPABASE_KEY, SUPABASE_URL, hasDb } from './config';
+import type { Entry, Member, Title } from './types';
+
+export const demo = !hasDb();
+
+export const state = {
+  /** Giriş yapan üye. null: giriş yapılmamış */
+  me: null as Member | null,
+  email: '',
+  members: [] as Member[],
+  entries: [] as Entry[],
+  titles: new Map<string, Title>(),
+  top: { film: [] as string[], dizi: [] as string[] },
+};
+
+/** Giriş doğru ama hesap Cellist üyesi değil */
+export class NotMember extends Error {}
+
+let sb: SupabaseClient;
+const key = (userId: string, titleId: string) => `${userId}/${titleId}`;
+let index = new Map<string, Entry>();
+const reindex = () => { index = new Map(state.entries.map((e) => [key(e.userId, e.titleId), e])); };
+
+export const entryOf = (userId: string | undefined, titleId: string) => (userId ? index.get(key(userId, titleId)) : undefined);
+/** Cellist puanı: yöneticinin puanı */
+export const cellist = (titleId: string) => entryOf(state.members.find((m) => m.isAdmin)?.userId, titleId)?.rating ?? null;
+
+function check<T>(r: { data: T; error: { message: string } | null }): T {
+  if (r.error) throw new Error(r.error.message);
+  return r.data;
+}
+/** Supabase tek istekte en çok 1000 satır verir; uzun listeleri parça parça okur */
+async function all<T>(table: string, order: string[]): Promise<T[]> {
+  const out: T[] = [];
+  for (;;) {
+    let q = sb.from(table).select('*');
+    for (const o of order) q = q.order(o);
+    const part = check(await q.range(out.length, out.length + 999)) as T[];
+    out.push(...part);
+    if (part.length < 1000) return out;
+  }
+}
+
+async function loadTop() {
+  const r = await fetch(`${import.meta.env.BASE_URL.replace(/\/$/, '')}/data/top250.json`);
+  if (!r.ok) throw new Error('Top 250 listesi okunamadı');
+  const d = (await r.json()) as { film: Title[]; dizi: Title[] };
+  for (const kind of ['film', 'dizi'] as const) {
+    state.top[kind] = d[kind].map((t) => t.id);
+    for (const t of d[kind]) state.titles.set(t.id, t);
+  }
+}
+
+interface EntryRow { user_id: string; title_id: string; status: Entry['status']; rating: number | null; rated_at: string | null }
+
+async function loadMember(session: Session) {
+  const members = check(await sb.from('cl_members').select('*').order('created_at')) as { user_id: string; name: string; is_admin: boolean }[];
+  const list = members.map((m) => ({ userId: m.user_id, name: m.name, isAdmin: m.is_admin }));
+  const me = list.find((m) => m.userId === session.user.id);
+  if (!me) throw new NotMember();
+  const [titles, entries] = await Promise.all([all<Title>('cl_titles', ['id']), all<EntryRow>('cl_entries', ['user_id', 'title_id'])]);
+  // Top 250 dosyasındaki bilgi daha yeni olduğu için onu ezme
+  for (const t of titles) if (!state.titles.has(t.id)) state.titles.set(t.id, t);
+  state.members = list;
+  state.entries = entries.map((e) => ({ userId: e.user_id, titleId: e.title_id, status: e.status, rating: e.rating, ratedAt: e.rated_at ?? '' }));
+  reindex();
+  state.me = me;
+  state.email = session.user.email ?? '';
+}
+
+export async function boot() {
+  await loadTop();
+  if (demo) {
+    for (const t of sample.titles) state.titles.set(t.id, t);
+    state.members = sample.members;
+    state.entries = sample.entries;
+    state.me = sample.members[0];
+    reindex();
+    return;
+  }
+  const { createClient } = await import('@supabase/supabase-js');
+  sb = createClient(SUPABASE_URL, SUPABASE_KEY);
+  const { data } = await sb.auth.getSession();
+  if (data.session) await loadMember(data.session);
+}
+
+export async function signIn(email: string, password: string) {
+  const { data, error } = await sb.auth.signInWithPassword({ email, password });
+  if (error) throw new Error(error.code === 'invalid_credentials' ? 'E-posta ya da şifre hatalı.' : `Giriş yapılamadı: ${error.message}`);
+  await loadMember(data.session);
+}
+export async function signOut() {
+  // Sadece bu tarayıcıdan çık; aynı hesapla açık Cellocation paneline dokunma
+  await sb.auth.signOut({ scope: 'local' });
+}
+export async function changePassword(password: string) {
+  const { error } = await sb.auth.updateUser({ password });
+  if (error) throw new Error(error.message);
+}
+
+/** Kaydı yazar. next null ise listeden çıkarır. */
+export async function save(titleId: string, next: Pick<Entry, 'status' | 'rating' | 'ratedAt'> | null) {
+  const userId = state.me!.userId;
+  if (!demo) {
+    if (next) {
+      const { id, name, original, kind, year, genres, imdb, votes, poster } = state.titles.get(titleId)!;
+      check(await sb.from('cl_titles').upsert({ id, name, original, kind, year, genres, imdb, votes, poster }, { onConflict: 'id', ignoreDuplicates: true }));
+      check(await sb.from('cl_entries').upsert({ user_id: userId, title_id: titleId, status: next.status, rating: next.rating, rated_at: next.ratedAt || null }));
+    } else {
+      check(await sb.from('cl_notes').delete().eq('user_id', userId).eq('title_id', titleId));
+      check(await sb.from('cl_entries').delete().eq('user_id', userId).eq('title_id', titleId));
+    }
+  } else if (!next) sample.notes.delete(titleId);
+  state.entries = state.entries.filter((e) => !(e.userId === userId && e.titleId === titleId));
+  if (next) state.entries.push({ userId, titleId, ...next });
+  reindex();
+}
+
+export async function loadNote(titleId: string): Promise<string> {
+  if (demo) return sample.notes.get(titleId) ?? '';
+  const row = check(await sb.from('cl_notes').select('note').eq('user_id', state.me!.userId).eq('title_id', titleId).maybeSingle());
+  return row?.note ?? '';
+}
+export async function saveNote(titleId: string, note: string) {
+  if (demo) sample.notes.set(titleId, note);
+  else check(await sb.from('cl_notes').upsert({ user_id: state.me!.userId, title_id: titleId, note }));
+}
+
+export async function addMember(email: string, name: string) {
+  const { error } = await sb.rpc('cl_add_member', { p_email: email, p_name: name });
+  if (error) throw new Error(error.message === 'hesap yok' ? 'Bu e-postayla açılmış bir hesap yok. Önce Supabase\'de hesabı aç.' : error.message);
+  const { data } = await sb.auth.getSession();
+  if (data.session) await loadMember(data.session);
+}
+export async function removeMember(userId: string) {
+  check(await sb.from('cl_members').delete().eq('user_id', userId));
+  state.members = state.members.filter((m) => m.userId !== userId);
+  state.entries = state.entries.filter((e) => e.userId !== userId);
+  reindex();
+}

@@ -6,26 +6,36 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
 <Base title="Cellist">
   <header class="border-b border-line">
-    <div class="mx-auto grid max-w-[1320px] grid-cols-[1fr_auto] items-center gap-x-10 px-4 sm:px-8 md:grid-cols-[auto_1fr_auto]">
+    <div class="mx-auto grid max-w-[1320px] grid-cols-[1fr_auto] items-center gap-x-10 px-4 sm:px-8 lg:grid-cols-[auto_1fr_auto]">
       <a href="#izlediklerim" class="flex h-[68px] items-center gap-3 text-ink no-underline md:h-[88px]" aria-label="Cellist ana sayfa">
         <img src={`${base}/brand/mark.svg`} alt="" width="44" height="44" class="size-10 md:size-11" />
         <span lang="en" class="font-display text-[18px] leading-none font-extrabold tracking-[.16em] uppercase md:text-[20px]">Cellist</span>
       </a>
-      <nav class="flex gap-8 max-md:order-3 max-md:col-span-2" aria-label="Listeler">
-        <a href="#izlediklerim" data-status="izlendi" class="sec">İzlediklerim</a>
-        <a href="#izleyeceklerim" data-status="izlenecek" class="sec">İzleyeceklerim</a>
+      <!-- Telefonda yana kaydırılır -->
+      <nav class="flex gap-8 max-lg:order-3 max-lg:col-span-2 max-lg:-mx-4 max-lg:gap-6 max-lg:overflow-x-auto max-lg:px-4 max-lg:[scrollbar-width:none] sm:max-lg:-mx-8 sm:max-lg:px-8" aria-label="Bölümler">
+        <a href="#izlediklerim" data-page="izlediklerim" class="sec">İzlediklerim</a>
+        <a href="#izleyeceklerim" data-page="izleyeceklerim" class="sec">İzleyeceklerim</a>
+        <a href="#top250" data-page="top250" class="sec">IMDb Top 250</a>
+        <a href="#listeler" data-page="listeler" class="sec">İzleme Listeleri</a>
       </nav>
-      <button id="theme" type="button" class="hbtn" aria-label="Açık ya da koyu görünüme geç">
-        <svg class="size-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor" /></svg>
-      </button>
+      <div class="flex gap-2">
+        <button id="account" type="button" class="hbtn" aria-label="Hesabım" hidden>
+          <svg class="size-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c1-4.500 4-6.500 8-6.500s7 2 8 6.500" /></svg>
+        </button>
+        <button id="theme" type="button" class="hbtn" aria-label="Açık ya da koyu görünüme geç">
+          <svg class="size-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor" /></svg>
+        </button>
+      </div>
     </div>
   </header>
 
   <main class="mx-auto max-w-[1320px] px-4 pb-20 sm:px-8">
-    <section class="flex flex-wrap items-center gap-2 py-4" aria-label="Filtreler">
+    <!-- Bir üyenin listesi açıkken adı ve İzledikleri / İzleyecekleri geçişi -->
+    <div id="memberHead" class="flex flex-wrap items-center gap-x-5 gap-y-3 pt-7 pb-2" hidden></div>
+    <section id="filters" class="flex flex-wrap items-center gap-2 py-4" aria-label="Filtreler">
       <input id="q" type="search" placeholder="Film ya da dizi ara" aria-label="Film ya da dizi ara" class="field w-full md:w-[280px]" />
       <div id="kind" class="seg" role="group" aria-label="Tür">
-        <button type="button" data-v="" aria-pressed="true">Tümü</button>
+        <button type="button" id="kindAll" data-v="" aria-pressed="true">Tümü</button>
         <button type="button" data-v="film" aria-pressed="false">Film</button>
         <button type="button" data-v="dizi" aria-pressed="false">Dizi</button>
       </div>
@@ -40,6 +50,12 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     <p id="sum" class="mt-2 mb-6 text-[14px] text-mute" aria-live="polite"></p>
     <div id="list"></div>
   </main>
+
+  <footer class="border-t border-line">
+    <p class="mx-auto max-w-[1320px] px-4 py-6 text-[12px] leading-relaxed text-mute sm:px-8" lang="en">
+      Information courtesy of IMDb (https://www.imdb.com). Used with permission. This product uses the TMDB API but is not endorsed or certified by TMDB.
+    </p>
+  </footer>
 
   <dialog id="dlg" aria-labelledby="dName"
     class="m-auto w-[min(720px,calc(100vw-2rem))] rounded-2xl border border-line-2 bg-surface p-0 text-ink max-sm:mb-0 max-sm:max-h-[92dvh] max-sm:w-full max-sm:overflow-y-auto max-sm:rounded-b-none">

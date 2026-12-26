@@ -1,23 +1,33 @@
-/** Listedeki bir film ya da dizi */
+/** Katalogdaki bir film ya da dizi. Kişiden bağımsızdır. */
 export interface Title {
-  /** IMDb numarası gelene kadar kısa bir ad; içe aktarmadan sonra tt1234567 olacak */
+  /** IMDb numarası, örn. tt0816692 */
   id: string;
-  /** Türkçe ad */
   name: string;
-  /** Orijinal ad (Türkçe adla aynıysa boş) */
+  /** Diğer adı (Türkçe adla aynıysa boş) */
   original: string;
   kind: 'film' | 'dizi';
   year: number;
   genres: string[];
-  /** IMDb puanı */
   imdb: number | null;
-  /** Benim puanım, 1-10. İzlenmemişse null */
-  mine: number | null;
-  /** Puan verdiğim gün (YYYY-AA-GG) */
-  ratedAt: string;
-  note: string;
-  /** izlendi: İzlediklerim, izlenecek: İzleyeceklerim */
-  status: 'izlendi' | 'izlenecek';
-  /** Gerçek afiş gelene kadar çizilen afişin zemini, şekil rengi ve şekli (SVG, 200x300) */
-  art: { bg: string; fg: string; svg: string };
+  votes: number | null;
+  /** TMDB'deki afişin yolu (/abc.jpg). Resim bizde durmaz, TMDB'den gösterilir. Boşsa afiş çizilir. */
+  poster: string;
 }
+
+export type Status = 'izlendi' | 'izlenecek';
+
+/** Bir kişinin listesindeki kayıt */
+export interface Entry {
+  userId: string;
+  titleId: string;
+  status: Status;
+  /** 1-10. İzlenmiş ama puanlanmamışsa null */
+  rating: number | null;
+  /** YYYY-AA-GG */
+  ratedAt: string;
+}
+
+export interface Member { userId: string; name: string; isAdmin: boolean }
+
+/** Ekranda gösterilen satır: film + listesi açık olan kişinin kaydı + Cellist puanı */
+export interface Item { t: Title; e?: Entry; cellist: number | null; rank?: number }

@@ -78,9 +78,13 @@ html[data-theme="light"] {
   .mine { @apply inline-flex min-w-8 items-center justify-center rounded-full bg-accent px-2 py-0.5 font-display text-[13px] font-bold text-white tabular-nums; }
   .imdb { @apply inline-flex items-center gap-1 text-[13px] font-semibold text-ink tabular-nums; }
   .imdb::before { content: "★"; @apply text-gold; }
+  /* Top 250'de, Cellist puanının yanında giriş yapan üyenin kendi puanı */
+  .own { @apply inline-flex items-center rounded-full border border-line-2 px-2 py-px text-[12px] font-semibold text-ink tabular-nums; }
 
   /* Çizilmiş afiş. Yazı, afişin genişliğine göre büyür (cqw). */
   .poster { container-type: inline-size; @apply relative block aspect-[2/3] overflow-hidden rounded-lg; }
+  .poster img { @apply absolute inset-0 size-full object-cover; }
+  .poster i { @apply absolute top-[7cqw] left-[8cqw] font-display leading-[.82] font-extrabold not-italic tabular-nums opacity-25; font-size: 40cqw; }
   .poster svg { @apply absolute inset-0 size-full; }
   .poster b { @apply absolute inset-x-[8cqw] bottom-[8cqw] font-display leading-[1.08] font-extrabold; font-size: 11.500cqw; text-wrap: balance; }
 
@@ -93,6 +97,13 @@ html[data-theme="light"] {
   .row { @apply grid w-full cursor-pointer grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-4 border-b border-line py-3 text-left transition-colors hover:bg-surface sm:px-3 md:grid-cols-[44px_minmax(0,1fr)_200px_auto]; }
   .row .poster { @apply rounded; }
   .row .poster b { @apply hidden; }
+  .row.ranked { @apply grid-cols-[28px_44px_minmax(0,1fr)_auto] md:grid-cols-[36px_44px_minmax(0,1fr)_200px_auto]; }
+
+  /* Düğmeler */
+  .btn { @apply inline-flex min-h-10 cursor-pointer items-center justify-center rounded-[10px] border-[1.5px] border-line-2 px-4 font-display text-[13px] font-semibold text-ink transition-colors hover:bg-surface-2 disabled:cursor-default disabled:opacity-50; }
+  .btn-main { @apply border-ink bg-ink text-bg hover:bg-ink hover:opacity-90; }
+  .box { @apply w-full rounded-xl border-[1.5px] border-line-2 bg-bg px-3.5 py-2.5 text-[14px] text-ink outline-none placeholder:text-mute focus:border-accent; }
+  .lbl { @apply grid gap-1.5 text-[13px] font-semibold; }
 
   /* 1-10 puan düğmeleri */
   .rate { @apply grid grid-cols-10 gap-1; }

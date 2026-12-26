@@ -1,0 +1,159 @@
+// Açılan pencereler: film penceresi ve hesap penceresi.
+import * as store from '../lib/store';
+import { score } from '../lib/titles';
+import type { Member, Title } from '../lib/types';
+import { cellistLine, esc, imdb, meta, poster } from './parts';
+
+const { state } = store;
+const dlg = document.getElementById('dlg') as HTMLDialogElement;
+const body = document.getElementById('dBody')!;
+const find = <T extends HTMLElement>(sel: string) => body.querySelector<T>(sel)!;
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+const CLOSE = '<button type="button" data-close class="hbtn absolute top-4 right-4" aria-label="Kapat"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" /></svg></button>';
+
+/** Pencere kapanırken yazılması gereken not varsa burada durur */
+let flush: (() => void) | null = null;
+dlg.addEventListener('close', () => { flush?.(); flush = null; });
+dlg.addEventListener('click', (e) => {
+  if (e.target === dlg || (e.target as HTMLElement).closest('[data-close]')) dlg.close();
+});
+
+/* ---------- Film penceresi ---------- */
+export function openTitle(t: Title, owner: Member | undefined, redraw: () => void) {
+  const me = state.me;
+  const other = owner && owner.userId !== me?.userId ? store.entryOf(owner.userId, t.id) : undefined;
+  body.innerHTML = `<div class="grid gap-6 p-5 sm:grid-cols-[220px_minmax(0,1fr)] sm:p-7">
+    <div class="max-sm:w-[112px]">${poster(t)}</div>
+    <div class="min-w-0">
+      <h2 id="dName" class="pr-12 text-[24px] leading-tight">${esc(t.name)}</h2>
+      <p class="mt-1.5 text-[14px] text-mute">${t.original ? `${esc(t.original)}, ` : ''}${meta(t)}</p>
+      <p class="mt-1 text-[14px] text-mute">${esc(t.genres.join(', '))}</p>
+      <div class="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-[14px]">
+        ${t.imdb == null ? 'IMDb puanı yok' : `<a class="text-ink no-underline hover:underline" href="https://www.imdb.com/title/${t.id}/" target="_blank" rel="noopener">${imdb(t)} <span class="text-mute">IMDb</span></a>`}
+        ${cellistLine(t)}
+        ${other?.rating != null && !owner!.isAdmin ? `<span><b>${score(other.rating)}</b> <span class="text-mute">${esc(owner!.name)}</span></span>` : ''}
+      </div>
+      ${me ? `<h3 class="mt-6 mb-2 text-[14px]">Benim puanım</h3>
+      <div class="rate" role="group" aria-label="Puan ver">${Array.from({ length: 10 }, (_, i) => `<button type="button" data-rate="${i + 1}">${i + 1}</button>`).join('')}</div>
+      <p data-state class="mt-2 min-h-5 text-[13px] text-mute" aria-live="polite"></p>
+      <label data-notebox class="mt-3 block"><span class="mb-2 block font-display text-[14px] font-bold">Notum</span>
+        <textarea rows="3" maxlength="4000" class="box resize-y" placeholder="Aklında ne kaldı?" disabled></textarea></label>
+      <div class="mt-4 flex flex-wrap gap-2">
+        <button type="button" data-later class="btn">İzleyeceklerime ekle</button>
+        <button type="button" data-remove class="btn">Listemden çıkar</button>
+      </div>` : '<p class="mt-6 text-[14px] text-mute">Puan vermek ve listene eklemek için giriş yap.</p>'}
+    </div>${CLOSE}</div>`;
+  dlg.showModal();
+  if (!me) return;
+
+  const say = (s: string) => { find('[data-state]').textContent = s; };
+  const paint = (msg?: string) => {
+    const e = store.entryOf(me.userId, t.id);
+    body.querySelectorAll<HTMLElement>('[data-rate]').forEach((b) => {
+      const v = Number(b.dataset.rate);
+      b.toggleAttribute('data-on', e?.rating != null && v <= e.rating);
+      b.setAttribute('aria-pressed', String(v === e?.rating));
+    });
+    find('[data-later]').hidden = Boolean(e);
+    find('[data-remove]').hidden = !e;
+    find('[data-notebox]').hidden = !e;
+    say(msg ?? (!e ? 'Puan verince İzlediklerim listene eklenir.'
+      : e.status === 'izlenecek' ? 'İzleyeceklerim listende. Puan verince İzlediklerim listene geçer.'
+      : e.ratedAt ? `${new Date(`${e.ratedAt}T12:00`).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })} tarihinde puanladın.` : ''));
+  };
+  let busy = false;
+  const act = async (next: Parameters<typeof store.save>[1], msg?: string) => {
+    if (busy) return;
+    busy = true;
+    try { await store.save(t.id, next); paint(msg); redraw(); }
+    catch (e) { say(`Kaydedilemedi: ${message(e)}`); }
+    finally { busy = false; }
+  };
+
+  find('.rate').addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-rate]');
+    if (!b) return;
+    const was = store.entryOf(me.userId, t.id)?.status;
+    void act({ status: 'izlendi', rating: Number(b.dataset.rate), ratedAt: new Date().toLocaleDateString('sv-SE') },
+      was === 'izlendi' ? undefined : 'İzlediklerim listene eklendi.');
+  });
+  find('[data-later]').addEventListener('click', () => act({ status: 'izlenecek', rating: null, ratedAt: '' }, 'İzleyeceklerim listene eklendi.'));
+  find('[data-remove]').addEventListener('click', () => {
+    note.value = '';
+    clearTimeout(timer);
+    flush = null;
+    void act(null, 'Listenden çıkarıldı.');
+  });
+
+  // Not: yazmayı bırakınca ya da pencere kapanınca kaydedilir
+  const note = find<HTMLTextAreaElement>('textarea');
+  let timer = 0;
+  store.loadNote(t.id).then((n) => { note.value = n; note.disabled = false; }, (e) => say(`Not okunamadı: ${message(e)}`));
+  note.addEventListener('input', () => {
+    const write = () => {
+      clearTimeout(timer);
+      flush = null;
+      store.saveNote(t.id, note.value).then(() => say('Not kaydedildi.'), (e) => say(`Not kaydedilemedi: ${message(e)}`));
+    };
+    clearTimeout(timer);
+    timer = window.setTimeout(write, 900);
+    flush = write;
+  });
+  paint();
+}
+
+/* ---------- Hesap penceresi ---------- */
+export function openAccount(redraw: () => void) {
+  const me = state.me!;
+  body.innerHTML = `<div class="p-5 sm:p-7">
+    <h2 id="dName" class="pr-12 text-[24px] leading-tight">${esc(me.name)}</h2>
+    <p class="mt-1.5 text-[14px] text-mute">${esc(state.email)}${me.isAdmin ? ', yönetici' : ''}</p>
+    <form data-pw class="mt-6 flex flex-wrap items-end gap-2">
+      <label class="lbl min-w-[220px] flex-1">Yeni şifre<input name="pw" type="password" minlength="8" required autocomplete="new-password" class="box" /></label>
+      <button class="btn">Şifremi değiştir</button>
+    </form>
+    ${me.isAdmin ? `<h3 class="mt-8 text-[17px]">Üyeler</h3>
+    <ul data-members class="mt-2"></ul>
+    <form data-add class="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+      <label class="lbl">E-posta<input name="email" type="email" required autocomplete="off" class="box" /></label>
+      <label class="lbl">Sitede görünecek ad<input name="name" maxlength="40" required autocomplete="off" class="box" /></label>
+      <button class="btn btn-main">Üye yap</button>
+    </form>
+    <p class="mt-2 text-[13px] text-mute">Önce Supabase'de Authentication, Users, Add user ile hesabı aç, sonra e-postasını buraya yaz.</p>` : ''}
+    <p data-state class="mt-3 min-h-5 text-[13px] text-mute" aria-live="polite"></p>
+    <button type="button" data-out class="btn mt-3">Çıkış yap</button>
+  ${CLOSE}</div>`;
+  const say = (s: string) => { find('[data-state]').textContent = s; };
+
+  find<HTMLFormElement>('[data-pw]').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = e.currentTarget as HTMLFormElement;
+    try { await store.changePassword(String(new FormData(form).get('pw'))); form.reset(); say('Şifren değişti.'); }
+    catch (err) { say(`Şifre değişmedi: ${message(err)}`); }
+  });
+  find('[data-out]').addEventListener('click', async () => { await store.signOut(); location.reload(); });
+
+  if (me.isAdmin) {
+    const list = find('[data-members]');
+    const draw = () => {
+      list.innerHTML = state.members.map((m) => `<li class="flex min-h-12 items-center justify-between border-b border-line text-[14px]">${esc(m.name)}
+        ${m.isAdmin ? '<span class="text-[13px] text-mute">Yönetici</span>' : `<button type="button" data-kick="${esc(m.userId)}" class="btn min-h-8 px-3">Çıkar</button>`}</li>`).join('');
+    };
+    draw();
+    list.addEventListener('click', async (e) => {
+      const m = state.members.find((x) => x.userId === (e.target as HTMLElement).closest<HTMLElement>('[data-kick]')?.dataset.kick);
+      if (!m || !confirm(`${m.name} üyelikten çıkarılsın mı? Listesi ve notları da silinir.`)) return;
+      try { await store.removeMember(m.userId); draw(); redraw(); say(`${m.name} çıkarıldı.`); }
+      catch (err) { say(`Çıkarılamadı: ${message(err)}`); }
+    });
+    find<HTMLFormElement>('[data-add]').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const form = e.currentTarget as HTMLFormElement;
+      const d = new FormData(form);
+      try { await store.addMember(String(d.get('email')), String(d.get('name'))); form.reset(); draw(); redraw(); say('Üye eklendi.'); }
+      catch (err) { say(`Eklenemedi: ${message(err)}`); }
+    });
+  }
+  dlg.showModal();
+}
