@@ -50,7 +50,7 @@ function summary(all: Item[], shown: Item[]): string {
 }
 
 const EMPTY: Record<string, string> = {
-  izlediklerim: 'Henüz izlediğin bir şey yok. IMDb Top 250 bölümünden bir filme puan vererek başlayabilirsin.',
+  izlediklerim: 'Henüz izlediğin bir şey yok. Sağ üstteki hesap düğmesinden IMDb puanlarını aktarabilir ya da IMDb Top 250 bölümünden bir filme puan verebilirsin.',
   izleyeceklerim: 'İzleyeceklerin boş. IMDb Top 250 bölümünden bir film açıp "İzleyeceklerime ekle" düğmesine bas.',
   liste: 'Bu liste henüz boş.',
 };
@@ -187,7 +187,7 @@ $('list').addEventListener('click', (e) => {
   const t = state.titles.get((e.target as HTMLElement).closest<HTMLElement>('[data-id]')?.dataset.id ?? '');
   if (t) openTitle(t, owner(), () => { drawGenres(); draw(); });
 });
-$('account').addEventListener('click', () => openAccount(draw));
+$('account').addEventListener('click', () => openAccount(() => { if (page !== 'listeler') drawGenres(); draw(); }));
 $('theme').addEventListener('click', () => {
   const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
   document.documentElement.dataset.theme = next;

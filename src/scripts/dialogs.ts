@@ -1,6 +1,7 @@
 // Açılan pencereler: film penceresi ve hesap penceresi.
+import { readRatings, type ImdbRow } from '../lib/imdb-csv';
 import * as store from '../lib/store';
-import { score } from '../lib/titles';
+import { counts, score } from '../lib/titles';
 import type { Member, Title } from '../lib/types';
 import { cellistLine, esc, imdb, meta, poster } from './parts';
 
@@ -109,7 +110,14 @@ export function openAccount(redraw: () => void) {
   body.innerHTML = `<div class="p-5 sm:p-7">
     <h2 id="dName" class="pr-12 text-[24px] leading-tight">${esc(me.name)}</h2>
     <p class="mt-1.5 text-[14px] text-mute">${esc(state.email)}${me.isAdmin ? ', yönetici' : ''}</p>
-    <form data-pw class="mt-6 flex flex-wrap items-end gap-2">
+    <h3 class="mt-7 text-[17px]">IMDb'den aktar</h3>
+    <p class="mt-1 text-[13px] text-mute">IMDb'de puanların sayfasındaki Export ile indirdiğin .csv dosyasını seç. Aynı film listende varsa puanı IMDb'dekiyle değişir.</p>
+    <div class="mt-3 flex flex-wrap items-center gap-3">
+      <label class="btn focus-within:border-accent">Dosya seç<input data-csv type="file" accept=".csv,text/csv" class="sr-only" /></label>
+      <button type="button" data-import class="btn btn-main" hidden></button>
+      <span data-csvstate class="text-[13px] text-mute" aria-live="polite"></span>
+    </div>
+    <form data-pw class="mt-8 flex flex-wrap items-end gap-2">
       <label class="lbl min-w-[220px] flex-1">Yeni şifre<input name="pw" type="password" minlength="8" required autocomplete="new-password" class="box" /></label>
       <button class="btn">Şifremi değiştir</button>
     </form>
@@ -125,6 +133,32 @@ export function openAccount(redraw: () => void) {
     <button type="button" data-out class="btn mt-3">Çıkış yap</button>
   ${CLOSE}</div>`;
   const say = (s: string) => { find('[data-state]').textContent = s; };
+
+  // Önce dosyada ne olduğunu göster, düğmeye basılınca yaz
+  const csv = find<HTMLInputElement>('[data-csv]');
+  const go = find<HTMLButtonElement>('[data-import]');
+  const csvSay = (s: string) => { find('[data-csvstate]').textContent = s; };
+  let rows: ImdbRow[] = [];
+  csv.addEventListener('change', async () => {
+    const file = csv.files?.[0];
+    if (!file) return;
+    go.hidden = true;
+    try {
+      const r = readRatings(await file.text());
+      rows = r.rows;
+      go.hidden = !rows.length;
+      go.textContent = `${counts(rows)} aktar`;
+      csvSay(!rows.length ? 'Dosyada puanlanmış film ya da dizi yok.' : r.skipped ? `${r.skipped} satır alınmayacak (dizi bölümü, oyun gibi).` : '');
+    } catch (e) { csvSay(message(e)); }
+    csv.value = '';
+  });
+  go.addEventListener('click', async () => {
+    go.disabled = true;
+    csvSay('Aktarılıyor.');
+    try { await store.importRatings(rows); go.hidden = true; redraw(); csvSay(`${counts(rows)} İzlediklerim listene eklendi.`); }
+    catch (e) { csvSay(`Aktarılamadı: ${message(e)}`); }
+    go.disabled = false;
+  });
 
   find<HTMLFormElement>('[data-pw]').addEventListener('submit', async (e) => {
     e.preventDefault();

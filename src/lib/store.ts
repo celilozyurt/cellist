@@ -2,6 +2,7 @@
 // Ekran kodu (app.ts) hangisi olduğunu bilmeden aynı fonksiyonları kullanır.
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import * as sample from '../data/sample';
+import type { ImdbRow } from './imdb-csv';
 import { SUPABASE_KEY, SUPABASE_URL, hasDb } from './config';
 import type { Entry, Member, Title } from './types';
 
@@ -117,6 +118,27 @@ export async function save(titleId: string, next: Pick<Entry, 'status' | 'rating
   } else if (!next) sample.notes.delete(titleId);
   state.entries = state.entries.filter((e) => !(e.userId === userId && e.titleId === titleId));
   if (next) state.entries.push({ userId, titleId, ...next });
+  reindex();
+}
+
+/** IMDb dosyasındaki puanları listeme yazar. Aynı film varsa IMDb'deki puan geçerli olur, notlara dokunmaz. */
+export async function importRatings(rows: ImdbRow[]) {
+  const userId = state.me!.userId;
+  // Katalogda olan filmin bilgisi (Türkçe ad, afiş) korunur
+  const titles = rows.map((r) => state.titles.get(r.t.id) ?? r.t);
+  if (!demo) {
+    for (let i = 0; i < rows.length; i += 500) {
+      const pick = titles.slice(i, i + 500).map(({ id, name, original, kind, year, genres, imdb, votes, poster }) =>
+        ({ id, name, original, kind, year, genres, imdb, votes, poster }));
+      check(await sb.from('cl_titles').upsert(pick, { onConflict: 'id', ignoreDuplicates: true }));
+      check(await sb.from('cl_entries').upsert(rows.slice(i, i + 500).map((r) =>
+        ({ user_id: userId, title_id: r.t.id, status: 'izlendi', rating: r.rating, rated_at: r.ratedAt || null }))));
+    }
+  }
+  for (const t of titles) state.titles.set(t.id, t);
+  const ids = new Set(rows.map((r) => r.t.id));
+  state.entries = state.entries.filter((e) => !(e.userId === userId && ids.has(e.titleId)));
+  for (const r of rows) state.entries.push({ userId, titleId: r.t.id, status: 'izlendi', rating: r.rating, ratedAt: r.ratedAt });
   reindex();
 }
 
