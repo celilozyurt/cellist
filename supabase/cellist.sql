@@ -102,6 +102,24 @@ grant select, insert, update, delete on public.cl_entries, public.cl_notes to au
 revoke execute on function public.cl_add_member(text, text), public.cl_is_member(), public.cl_is_admin() from public, anon;
 grant execute on function public.cl_add_member(text, text), public.cl_is_member(), public.cl_is_admin() to authenticated;
 
+-- TMDB anahtarı: yönetici yazar, üyeler okur (afiş ve arama için tarayıcı kullanır)
+create table if not exists public.cl_settings (
+  key   text primary key,
+  value text not null
+);
+alter table public.cl_settings enable row level security;
+drop policy if exists "uyeler okur" on public.cl_settings;
+create policy "uyeler okur" on public.cl_settings for select to authenticated using (public.cl_is_member());
+drop policy if exists "yonetici yazar" on public.cl_settings;
+create policy "yonetici yazar" on public.cl_settings for all to authenticated using (public.cl_is_admin()) with check (public.cl_is_admin());
+revoke all on public.cl_settings from anon, authenticated;
+grant select, insert, update, delete on public.cl_settings to authenticated;
+
+-- Afiş ve Türkçe ad gelince katalogdaki filmi yönetici günceller
+drop policy if exists "yonetici gunceller" on public.cl_titles;
+create policy "yonetici gunceller" on public.cl_titles for update to authenticated using (public.cl_is_admin()) with check (public.cl_is_admin());
+grant update on public.cl_titles to authenticated;
+
 -- ---------- Cellocation yöneticisi burada da yönetici olur ----------
 insert into public.cl_members (user_id, name, is_admin)
 select user_id, 'Celil', true from public.admins

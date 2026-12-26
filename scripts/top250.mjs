@@ -72,7 +72,10 @@ if (token) {
     const m = t.kind === 'film' ? d.movie_results[0] : d.tv_results[0];
     if (!m) return;
     const english = t.name;
-    t.name = m.title || m.name || english;
+    const found = m.title || m.name;
+    // Türkçesi yoksa TMDB asıl dildeki adı verir (Japonca, Korece); o zaman IMDb'deki ad kalsın
+    const foreign = found === (m.original_title ?? m.original_name) && !['tr', 'en'].includes(m.original_language);
+    t.name = !found || foreign ? english : found;
     t.original = t.name === english ? t.original : english;
     t.poster = m.poster_path ?? '';
   };

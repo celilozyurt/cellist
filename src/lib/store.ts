@@ -4,6 +4,7 @@ import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import * as sample from '../data/sample';
 import type { ImdbRow } from './imdb-csv';
 import { SUPABASE_KEY, SUPABASE_URL, hasDb } from './config';
+import { lookup } from './tmdb';
 import type { Entry, Member, Title } from './types';
 
 export const demo = !hasDb();
@@ -64,8 +65,12 @@ async function loadMember(session: Session) {
   const me = list.find((m) => m.userId === session.user.id);
   if (!me) throw new NotMember();
   const [titles, entries] = await Promise.all([all<Title>('cl_titles', ['id']), all<EntryRow>('cl_entries', ['user_id', 'title_id'])]);
-  // Top 250 dosyasındaki bilgi daha yeni olduğu için onu ezme
-  for (const t of titles) if (!state.titles.has(t.id)) state.titles.set(t.id, t);
+  // Top 250 dosyasındaki puan daha yeni; veritabanından sadece Türkçe adı ve afişi al
+  for (const t of titles) {
+    const top = state.titles.get(t.id);
+    if (!top) state.titles.set(t.id, t);
+    else if (t.poster) state.titles.set(t.id, { ...top, name: t.name, original: t.original, poster: t.poster });
+  }
   state.members = list;
   state.entries = entries.map((e) => ({ userId: e.user_id, titleId: e.title_id, status: e.status, rating: e.rating, ratedAt: e.rated_at ?? '' }));
   reindex();
@@ -150,6 +155,33 @@ export async function loadNote(titleId: string): Promise<string> {
 export async function saveNote(titleId: string, note: string) {
   if (demo) sample.notes.set(titleId, note);
   else check(await sb.from('cl_notes').upsert({ user_id: state.me!.userId, title_id: titleId, note }));
+}
+
+/** Yönetici TMDB anahtarını kaydeder. Yanlış anahtar kaydedilmesin diye önce denenir. */
+export async function saveTmdbKey(key: string) {
+  await lookup({ id: 'tt0068646', name: '', original: '', kind: 'film', year: 0, genres: [], imdb: null, votes: null, poster: '' }, key);
+  check(await sb.from('cl_settings').upsert({ key: 'tmdb', value: key }));
+}
+
+let filling = false;
+/** Afişi olmayan filmlerin afişini ve Türkçe adını bulup kataloğa yazar. Sadece yöneticide çalışır. */
+export async function fillPosters(onProgress: (done: number, total: number) => void) {
+  if (demo || filling || !state.me?.isAdmin) return;
+  filling = true;
+  try {
+    const row = check(await sb.from('cl_settings').select('value').eq('key', 'tmdb').maybeSingle());
+    if (!row) return;
+    // Önce kişilerin listelerindekiler, sonra Top 250
+    const listed = new Set(state.entries.map((e) => e.titleId));
+    const todo = [...state.titles.values()].filter((t) => !t.poster).sort((a, b) => Number(listed.has(b.id)) - Number(listed.has(a.id)));
+    for (let i = 0; i < todo.length; i += 20) {
+      const found = (await Promise.all(todo.slice(i, i + 20).map((t) => lookup(t, row.value)))).filter((t) => t != null);
+      if (found.length) check(await sb.from('cl_titles').upsert(found.map(({ id, name, original, kind, year, genres, imdb, votes, poster }) =>
+        ({ id, name, original, kind, year, genres, imdb, votes, poster }))));
+      for (const t of found) state.titles.set(t.id, t);
+      onProgress(Math.min(i + 20, todo.length), todo.length);
+    }
+  } finally { filling = false; }
 }
 
 export async function addMember(email: string, name: string) {

@@ -152,10 +152,24 @@ function route() {
   draw();
 }
 
+/** Eksik afişleri arka planda getirir; ilerlemeyi sayfanın altında gösterir */
+function posters() {
+  const bar = $('posters');
+  store.fillPosters((done, total) => {
+    bar.hidden = done >= total;
+    bar.textContent = `Afişler geliyor: ${done} / ${total}`;
+    draw();
+  }).catch((e) => {
+    bar.hidden = false;
+    bar.textContent = `Afişler alınamadı: ${e instanceof Error ? e.message : e}`;
+  });
+}
+
 /** Veri hazır: hesap düğmesini göster ve açık bölümü çiz */
 function ready() {
   $('account').hidden = !state.me || store.demo;
   route();
+  posters();
 }
 
 /* ---------- Olaylar ---------- */
@@ -187,7 +201,7 @@ $('list').addEventListener('click', (e) => {
   const t = state.titles.get((e.target as HTMLElement).closest<HTMLElement>('[data-id]')?.dataset.id ?? '');
   if (t) openTitle(t, owner(), () => { drawGenres(); draw(); });
 });
-$('account').addEventListener('click', () => openAccount(() => { if (page !== 'listeler') drawGenres(); draw(); }));
+$('account').addEventListener('click', () => openAccount(() => { if (page !== 'listeler') drawGenres(); draw(); }, posters));
 $('theme').addEventListener('click', () => {
   const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
   document.documentElement.dataset.theme = next;

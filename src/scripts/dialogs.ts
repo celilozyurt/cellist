@@ -105,7 +105,7 @@ export function openTitle(t: Title, owner: Member | undefined, redraw: () => voi
 }
 
 /* ---------- Hesap penceresi ---------- */
-export function openAccount(redraw: () => void) {
+export function openAccount(redraw: () => void, posters: () => void) {
   const me = state.me!;
   body.innerHTML = `<div class="p-5 sm:p-7">
     <h2 id="dName" class="pr-12 text-[24px] leading-tight">${esc(me.name)}</h2>
@@ -121,7 +121,16 @@ export function openAccount(redraw: () => void) {
       <label class="lbl min-w-[220px] flex-1">Yeni şifre<input name="pw" type="password" minlength="8" required autocomplete="new-password" class="box" /></label>
       <button class="btn">Şifremi değiştir</button>
     </form>
-    ${me.isAdmin ? `<h3 class="mt-8 text-[17px]">Üyeler</h3>
+    ${me.isAdmin ? `<form data-tmdb class="mt-8">
+      <h3 class="text-[17px]">Afişler</h3>
+      <p class="mt-1 text-[13px] text-mute">TMDB anahtarını bir kez kaydet, afişler ve Türkçe adlar kendiliğinden gelir.</p>
+      <div class="mt-3 flex flex-wrap items-end gap-2">
+        <label class="lbl min-w-[220px] flex-1">TMDB anahtarı<input name="key" type="password" required autocomplete="off" class="box" /></label>
+        <button class="btn">Kaydet</button>
+      </div>
+      <p data-tmdbstate class="mt-2 min-h-5 text-[13px] text-mute" aria-live="polite"></p>
+    </form>
+    <h3 class="mt-6 text-[17px]">Üyeler</h3>
     <ul data-members class="mt-2"></ul>
     <form data-add class="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
       <label class="lbl">E-posta<input name="email" type="email" required autocomplete="off" class="box" /></label>
@@ -155,7 +164,7 @@ export function openAccount(redraw: () => void) {
   go.addEventListener('click', async () => {
     go.disabled = true;
     csvSay('Aktarılıyor.');
-    try { await store.importRatings(rows); go.hidden = true; redraw(); csvSay(`${counts(rows)} İzlediklerim listene eklendi.`); }
+    try { await store.importRatings(rows); go.hidden = true; redraw(); posters(); csvSay(`${counts(rows)} İzlediklerim listene eklendi.`); }
     catch (e) { csvSay(`Aktarılamadı: ${message(e)}`); }
     go.disabled = false;
   });
@@ -169,6 +178,18 @@ export function openAccount(redraw: () => void) {
   find('[data-out]').addEventListener('click', async () => { await store.signOut(); location.reload(); });
 
   if (me.isAdmin) {
+    find<HTMLFormElement>('[data-tmdb]').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const form = e.currentTarget as HTMLFormElement;
+      const tell = (s: string) => { find('[data-tmdbstate]').textContent = s; };
+      tell('Anahtar deneniyor.');
+      try {
+        await store.saveTmdbKey(String(new FormData(form).get('key')).trim());
+        form.reset();
+        tell('Kaydedildi. Afişler geliyor, pencereyi kapatabilirsin.');
+        posters();
+      } catch (err) { tell(`Kaydedilemedi: ${message(err)}`); }
+    });
     const list = find('[data-members]');
     const draw = () => {
       list.innerHTML = state.members.map((m) => `<li class="flex min-h-12 items-center justify-between border-b border-line text-[14px]">${esc(m.name)}

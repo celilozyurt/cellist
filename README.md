@@ -23,6 +23,10 @@ Sonra tarayıcıda http://localhost:4321/cellist adresini aç.
 
 Yeni üye: Supabase'de Authentication, Users, Add user ile hesabı aç, sonra sitede sağ üstteki hesap düğmesinden üye yap.
 
+## Afişler
+
+Yönetici, hesap penceresine TMDB anahtarını bir kez girer; afişler ve Türkçe adlar arka planda gelir. Anahtar Supabase'de `cl_settings` tablosunda durur, sadece üyeler okuyabilir. Resimler TMDB'den gösterilir, bizde saklanmaz.
+
 ## Top 250 listesini yenilemek
 
 `npm.cmd run top250` IMDb'nin yayınladığı verilerle `public/data/top250.json` dosyasını yeniden üretir. `TMDB_TOKEN` ortam değişkeni varsa afişleri ve Türkçe adları da alır. Anahtarı repoya yazma.
