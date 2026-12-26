@@ -1,0 +1,52 @@
+---
+// Ana sayfa iskeleti. Listeyi ve film penceresini tarayıcıda src/scripts/app.ts dolduruyor.
+import Base from '../layouts/Base.astro';
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+
+<Base title="Cellist">
+  <header class="border-b border-line">
+    <div class="mx-auto grid max-w-[1320px] grid-cols-[1fr_auto] items-center gap-x-10 px-4 sm:px-8 md:grid-cols-[auto_1fr_auto]">
+      <a href="#izlediklerim" class="flex h-[68px] items-center gap-3 text-ink no-underline md:h-[88px]" aria-label="Cellist ana sayfa">
+        <img src={`${base}/brand/mark.svg`} alt="" width="44" height="44" class="size-10 md:size-11" />
+        <span lang="en" class="font-display text-[18px] leading-none font-extrabold tracking-[.16em] uppercase md:text-[20px]">Cellist</span>
+      </a>
+      <nav class="flex gap-8 max-md:order-3 max-md:col-span-2" aria-label="Listeler">
+        <a href="#izlediklerim" data-status="izlendi" class="sec">İzlediklerim</a>
+        <a href="#izleyeceklerim" data-status="izlenecek" class="sec">İzleyeceklerim</a>
+      </nav>
+      <button id="theme" type="button" class="hbtn" aria-label="Açık ya da koyu görünüme geç">
+        <svg class="size-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor" /></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-[1320px] px-4 pb-20 sm:px-8">
+    <section class="flex flex-wrap items-center gap-2 py-4" aria-label="Filtreler">
+      <input id="q" type="search" placeholder="Film ya da dizi ara" aria-label="Film ya da dizi ara" class="field w-full md:w-[280px]" />
+      <div id="kind" class="seg" role="group" aria-label="Tür">
+        <button type="button" data-v="" aria-pressed="true">Tümü</button>
+        <button type="button" data-v="film" aria-pressed="false">Film</button>
+        <button type="button" data-v="dizi" aria-pressed="false">Dizi</button>
+      </div>
+      <label class="sel"><span class="sr-only">Kategori</span><select id="genre"></select></label>
+      <label class="sel"><span class="sr-only">Sıralama</span><select id="sort"></select></label>
+      <div id="view" class="seg md:ml-auto" role="group" aria-label="Görünüm">
+        <button type="button" data-v="grid" aria-pressed="true">Afiş</button>
+        <button type="button" data-v="rows" aria-pressed="false">Liste</button>
+      </div>
+    </section>
+
+    <p id="sum" class="mt-2 mb-6 text-[14px] text-mute" aria-live="polite"></p>
+    <div id="list"></div>
+  </main>
+
+  <dialog id="dlg" aria-labelledby="dName"
+    class="m-auto w-[min(720px,calc(100vw-2rem))] rounded-2xl border border-line-2 bg-surface p-0 text-ink max-sm:mb-0 max-sm:max-h-[92dvh] max-sm:w-full max-sm:overflow-y-auto max-sm:rounded-b-none">
+    <div id="dBody"></div>
+  </dialog>
+</Base>
+
+<script>
+  import '../scripts/app.ts';
+</script>
