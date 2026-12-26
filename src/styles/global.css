@@ -56,7 +56,7 @@ html[data-theme="light"] {
 @layer components {
   .field { @apply min-h-10 rounded-full border-[1.5px] border-line-2 bg-bg px-4 text-[14px] text-ink outline-none transition-colors placeholder:text-mute hover:bg-surface focus:border-accent; }
 
-  /* Bölüm düğmeleri: İzlediklerim, İzleyeceklerim */
+  /* Bölüm düğmeleri: Cellist Seçkisi, Sıradakiler */
   .sec { @apply relative flex h-12 items-center gap-2 font-display text-[14.5px] font-semibold whitespace-nowrap text-mute no-underline transition-colors hover:text-ink md:h-[88px] md:text-[15px]; }
   .sec::after { content: ""; @apply absolute inset-x-0 bottom-0 h-[3px] origin-left scale-x-0 rounded-t-full bg-accent transition-transform duration-300 ease-out; }
   .sec[aria-current="page"] { @apply text-ink; }

@@ -51,7 +51,7 @@ function summary(all: Item[], shown: Item[]): string {
 
 const EMPTY: Record<string, string> = {
   izlediklerim: 'Henüz izlediğin bir şey yok. Yukarıdaki Ekle düğmesiyle bir film bulup puan ver ya da hesap düğmesinden IMDb puanlarını aktar.',
-  izleyeceklerim: 'İzleyeceklerin boş. Yukarıdaki Ekle düğmesiyle bir film bulup "İzleyeceklerime ekle" de.',
+  izleyeceklerim: 'Sırada bekleyen bir şey yok. Yukarıdaki Ekle düğmesiyle bir film bulup "Sıradakilere ekle" de.',
   liste: 'Bu liste henüz boş.',
 };
 

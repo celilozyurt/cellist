@@ -44,7 +44,7 @@ export function openTitle(t: Title, owner: Member | undefined, redraw: () => voi
       <label data-notebox class="mt-3 block"><span class="mb-2 block font-display text-[14px] font-bold">Notum</span>
         <textarea rows="3" maxlength="4000" class="box resize-y" placeholder="Aklında ne kaldı?" disabled></textarea></label>
       <div class="mt-4 flex flex-wrap gap-2">
-        <button type="button" data-later class="btn">İzleyeceklerime ekle</button>
+        <button type="button" data-later class="btn">Sıradakilere ekle</button>
         <button type="button" data-remove class="btn">Listemden çıkar</button>
       </div>` : '<p class="mt-6 text-[14px] text-mute">Puan vermek ve listene eklemek için giriş yap.</p>'}
     </div>${CLOSE}</div>`;
@@ -62,8 +62,8 @@ export function openTitle(t: Title, owner: Member | undefined, redraw: () => voi
     find('[data-later]').hidden = Boolean(e);
     find('[data-remove]').hidden = !e;
     find('[data-notebox]').hidden = !e;
-    say(msg ?? (!e ? 'Puan verince İzlediklerim listene eklenir.'
-      : e.status === 'izlenecek' ? 'İzleyeceklerim listende. Puan verince İzlediklerim listene geçer.'
+    say(msg ?? (!e ? 'Puan verince Cellist Seçkisi\'ne eklenir.'
+      : e.status === 'izlenecek' ? 'Sıradakiler listende. Puan verince Cellist Seçkisi\'ne geçer.'
       : e.ratedAt ? `${new Date(`${e.ratedAt}T12:00`).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })} tarihinde puanladın.` : ''));
   };
   let busy = false;
@@ -80,9 +80,9 @@ export function openTitle(t: Title, owner: Member | undefined, redraw: () => voi
     if (!b) return;
     const was = store.entryOf(me.userId, t.id)?.status;
     void act({ status: 'izlendi', rating: Number(b.dataset.rate), ratedAt: new Date().toLocaleDateString('sv-SE') },
-      was === 'izlendi' ? undefined : 'İzlediklerim listene eklendi.');
+      was === 'izlendi' ? undefined : 'Cellist Seçkisi\'ne eklendi.');
   });
-  find('[data-later]').addEventListener('click', () => act({ status: 'izlenecek', rating: null, ratedAt: '' }, 'İzleyeceklerim listene eklendi.'));
+  find('[data-later]').addEventListener('click', () => act({ status: 'izlenecek', rating: null, ratedAt: '' }, 'Sıradakiler listene eklendi.'));
   find('[data-remove]').addEventListener('click', () => {
     note.value = '';
     clearTimeout(timer);
@@ -167,7 +167,7 @@ export function openAccount(redraw: () => void, posters: () => void) {
   go.addEventListener('click', async () => {
     go.disabled = true;
     csvSay('Aktarılıyor.');
-    try { await store.importRatings(rows); go.hidden = true; redraw(); posters(); csvSay(`${counts(rows)} İzlediklerim listene eklendi.`); }
+    try { await store.importRatings(rows); go.hidden = true; redraw(); posters(); csvSay(`${counts(rows)} Cellist Seçkisi'ne eklendi.`); }
     catch (e) { csvSay(`Aktarılamadı: ${message(e)}`); }
     go.disabled = false;
   });
