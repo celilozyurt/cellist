@@ -4,7 +4,7 @@ import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import * as sample from '../data/sample';
 import type { ImdbRow } from './imdb-csv';
 import { SUPABASE_KEY, SUPABASE_URL, hasDb } from './config';
-import { lookup } from './tmdb';
+import { details, lookup, search, type Hit } from './tmdb';
 import type { Entry, Member, Title } from './types';
 
 export const demo = !hasDb();
@@ -161,6 +161,44 @@ export async function saveNote(titleId: string, note: string) {
 export async function saveTmdbKey(key: string) {
   await lookup({ id: 'tt0068646', name: '', original: '', kind: 'film', year: 0, genres: [], imdb: null, votes: null, poster: '' }, key);
   check(await sb.from('cl_settings').upsert({ key: 'tmdb', value: key }));
+  tmdbKey = key;
+}
+
+let ratings: Promise<Record<string, number>> | undefined;
+/** IMDb puanları (87 = 8,7). Dosya büyük olduğu için sadece gerekince, bir kez indirilir. */
+const loadRatings = () => (ratings ??= fetch(`${import.meta.env.BASE_URL.replace(/\/$/, '')}/data/ratings.json`).then((r) => {
+  if (!r.ok) throw new Error('IMDb puanları okunamadı');
+  return r.json();
+}).catch((e) => { ratings = undefined; throw e; }));
+
+/** Listelerdeki filmlerin IMDb puanını güncel dosyadan yeniler */
+export async function refreshRatings() {
+  const all = await loadRatings();
+  for (const t of state.titles.values()) {
+    const n = all[t.id];
+    if (n) state.titles.set(t.id, { ...t, imdb: n / 10 });
+  }
+}
+
+let tmdbKey = '';
+async function readKey(): Promise<string> {
+  tmdbKey ||= (check(await sb.from('cl_settings').select('value').eq('key', 'tmdb').maybeSingle())?.value as string | undefined) ?? '';
+  return tmdbKey;
+}
+export async function searchTitles(q: string): Promise<Hit[]> {
+  const key = await readKey();
+  if (!key) throw new Error('Arama için yöneticinin hesap penceresine TMDB anahtarını girmesi gerekiyor.');
+  return search(q, key);
+}
+/** Arama sonucunu kataloğa hazırlar. Listeye yazma işini save yapar. */
+export async function pick(h: Hit): Promise<Title> {
+  const [t, all] = await Promise.all([details(h, await readKey()), loadRatings().catch(() => ({}) as Record<string, number>)]);
+  if (!t) throw new Error('Bu yapımın IMDb kaydı yok, o yüzden eklenemiyor.');
+  const known = state.titles.get(t.id);
+  if (known) return known;
+  if (all[t.id]) t.imdb = all[t.id] / 10;
+  state.titles.set(t.id, t);
+  return t;
 }
 
 let filling = false;
@@ -169,13 +207,13 @@ export async function fillPosters(onProgress: (done: number, total: number) => v
   if (demo || filling || !state.me?.isAdmin) return;
   filling = true;
   try {
-    const row = check(await sb.from('cl_settings').select('value').eq('key', 'tmdb').maybeSingle());
-    if (!row) return;
+    const key = await readKey();
+    if (!key) return;
     // Önce kişilerin listelerindekiler, sonra Top 250
     const listed = new Set(state.entries.map((e) => e.titleId));
     const todo = [...state.titles.values()].filter((t) => !t.poster).sort((a, b) => Number(listed.has(b.id)) - Number(listed.has(a.id)));
     for (let i = 0; i < todo.length; i += 20) {
-      const found = (await Promise.all(todo.slice(i, i + 20).map((t) => lookup(t, row.value)))).filter((t) => t != null);
+      const found = (await Promise.all(todo.slice(i, i + 20).map((t) => lookup(t, key)))).filter((t) => t != null);
       if (found.length) check(await sb.from('cl_titles').upsert(found.map(({ id, name, original, kind, year, genres, imdb, votes, poster }) =>
         ({ id, name, original, kind, year, genres, imdb, votes, poster }))));
       for (const t of found) state.titles.set(t.id, t);

@@ -1,0 +1,46 @@
+# Siteyi derleyip GitHub Pages'e yayınlar.
+# Her gönderimde (push) ve haftada bir çalışır; haftalık çalışma Top 250'yi ve IMDb puanlarını tazeler.
+name: Siteyi yayınla
+
+on:
+  push:
+    branches: [claude/project-thread-spwee3, main]
+  schedule:
+    - cron: '20 3 * * 1'   # her pazartesi 06:20 (Türkiye)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run top250
+        continue-on-error: true   # IMDb'ye ulaşılamazsa repodaki son liste yayınlanır
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

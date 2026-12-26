@@ -4,6 +4,8 @@ Kişisel film ve dizi listesi: izlediklerim, puanlarım ve izleyeceklerim. Cello
 
 **Durum:** 2. adım. Bölümler: İzlediklerim, İzleyeceklerim, IMDb Top 250 ve İzleme Listeleri. Listeler Supabase'de durur ve giriş ister; Top 250 herkese açıktır.
 
+Yayın adresi: https://celilozyurt.github.io/cellist/ (her gönderimde ve haftada bir kendiliğinden yenilenir)
+
 ## Bilgisayarda çalıştırmak (Windows, VS Code terminali)
 
 Node.js 22 kurulu olmalı.

@@ -1,4 +1,5 @@
-// public/data/top250.json dosyasını üretir.
+// public/data/top250.json ve public/data/ratings.json dosyalarını üretir.
+// ratings.json: en az 1000 oy almış film ve dizilerin IMDb puanı (87 = 8,7). Listelerdeki puanlar buradan güncellenir.
 //   npm.cmd run top250
 // IMDb'nin kişisel kullanım için yayınladığı veri dosyalarını indirir, en iyi 250 film ve 250 diziyi hesaplar.
 // TMDB_TOKEN ortam değişkeni varsa Türkçe adları ve afişleri de TMDB'den alır; yoksa eldekiler korunur.
@@ -7,6 +8,7 @@ import { createInterface } from 'node:readline';
 import { Readable } from 'node:stream';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
+const RATINGS = new URL('../public/data/ratings.json', import.meta.url);
 const OUT = new URL('../public/data/top250.json', import.meta.url);
 const GENRES = {
   Action: 'Aksiyon', Adventure: 'Macera', Animation: 'Animasyon', Biography: 'Biyografi', Comedy: 'Komedi', Crime: 'Suç',
@@ -34,15 +36,18 @@ async function* rows(file) {
 const ratings = new Map();
 for await (const line of rows('title.ratings.tsv.gz')) {
   const [id, r, v] = line.split('\t');
-  if (Number(v) >= MIN.dizi) ratings.set(id, [Number(r), Number(v)]);
+  if (Number(v) >= 1000) ratings.set(id, [Number(r), Number(v)]);
 }
 const lists = { film: [], dizi: [] };
+const all = {};
+const LISTED = new Set(['movie', 'tvMovie', 'tvSeries', 'tvMiniSeries', 'video', 'short', 'tvShort', 'tvSpecial']);
 for await (const line of rows('title.basics.tsv.gz')) {
   const rating = ratings.get(line.slice(0, line.indexOf('\t')));
   if (!rating) continue;
   const [id, type, primary, original, , year, , , genres] = line.split('\t');
   const kind = type === 'movie' ? 'film' : type === 'tvSeries' || type === 'tvMiniSeries' ? 'dizi' : null;
   const [imdb, votes] = rating;
+  if (LISTED.has(type)) all[id] = Math.round(imdb * 10);
   // IMDb'nin film listesinde belgeseller yer almaz
   if (!kind || votes < MIN[kind] || (kind === 'film' && genres.includes('Documentary'))) continue;
   lists[kind].push({
@@ -82,6 +87,7 @@ if (token) {
   for (let i = 0; i < todo.length; i += 10) await Promise.all(todo.slice(i, i + 10).map(one));
 }
 
+writeFileSync(RATINGS, JSON.stringify(all));
 writeFileSync(OUT, JSON.stringify({ date: new Date().toISOString().slice(0, 10), ...lists }));
 const posters = [...lists.film, ...lists.dizi].filter((t) => t.poster).length;
-console.log(`${lists.film.length} film, ${lists.dizi.length} dizi, ${posters} afiş`);
+console.log(`${lists.film.length} film, ${lists.dizi.length} dizi, ${posters} afiş, ${Object.keys(all).length} puan`);

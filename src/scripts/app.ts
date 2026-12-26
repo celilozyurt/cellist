@@ -2,7 +2,7 @@
 import * as store from '../lib/store';
 import { average, counts, score, select, type Filter, type Sort } from '../lib/titles';
 import type { Item, Member, Status, Title } from '../lib/types';
-import { openAccount, openTitle } from './dialogs';
+import { openAccount, openAdd, openTitle } from './dialogs';
 import { card, esc, poster, row } from './parts';
 
 const { state } = store;
@@ -50,8 +50,8 @@ function summary(all: Item[], shown: Item[]): string {
 }
 
 const EMPTY: Record<string, string> = {
-  izlediklerim: 'Henüz izlediğin bir şey yok. Sağ üstteki hesap düğmesinden IMDb puanlarını aktarabilir ya da IMDb Top 250 bölümünden bir filme puan verebilirsin.',
-  izleyeceklerim: 'İzleyeceklerin boş. IMDb Top 250 bölümünden bir film açıp "İzleyeceklerime ekle" düğmesine bas.',
+  izlediklerim: 'Henüz izlediğin bir şey yok. Yukarıdaki Ekle düğmesiyle bir film bulup puan ver ya da hesap düğmesinden IMDb puanlarını aktar.',
+  izleyeceklerim: 'İzleyeceklerin boş. Yukarıdaki Ekle düğmesiyle bir film bulup "İzleyeceklerime ekle" de.',
   liste: 'Bu liste henüz boş.',
 };
 
@@ -167,9 +167,10 @@ function posters() {
 
 /** Veri hazır: hesap düğmesini göster ve açık bölümü çiz */
 function ready() {
-  $('account').hidden = !state.me || store.demo;
+  $('account').hidden = $('add').hidden = !state.me || store.demo;
   route();
   posters();
+  if (state.me && !store.demo) store.refreshRatings().then(() => { if (page !== 'listeler') draw(); }, console.warn);
 }
 
 /* ---------- Olaylar ---------- */
@@ -201,7 +202,9 @@ $('list').addEventListener('click', (e) => {
   const t = state.titles.get((e.target as HTMLElement).closest<HTMLElement>('[data-id]')?.dataset.id ?? '');
   if (t) openTitle(t, owner(), () => { drawGenres(); draw(); });
 });
-$('account').addEventListener('click', () => openAccount(() => { if (page !== 'listeler') drawGenres(); draw(); }, posters));
+const refresh = () => { if (page !== 'listeler') drawGenres(); draw(); };
+$('account').addEventListener('click', () => openAccount(refresh, posters));
+$('add').addEventListener('click', () => openAdd(refresh));
 $('theme').addEventListener('click', () => {
   const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
   document.documentElement.dataset.theme = next;

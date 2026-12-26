@@ -2,6 +2,7 @@
 import { readRatings, type ImdbRow } from '../lib/imdb-csv';
 import * as store from '../lib/store';
 import { counts, score } from '../lib/titles';
+import type { Hit } from '../lib/tmdb';
 import type { Member, Title } from '../lib/types';
 import { cellistLine, esc, imdb, meta, poster } from './parts';
 
@@ -19,6 +20,8 @@ dlg.addEventListener('close', () => { flush?.(); flush = null; });
 dlg.addEventListener('click', (e) => {
   if (e.target === dlg || (e.target as HTMLElement).closest('[data-close]')) dlg.close();
 });
+
+const show = () => { if (!dlg.open) dlg.showModal(); };
 
 /* ---------- Film penceresi ---------- */
 export function openTitle(t: Title, owner: Member | undefined, redraw: () => void) {
@@ -45,7 +48,7 @@ export function openTitle(t: Title, owner: Member | undefined, redraw: () => voi
         <button type="button" data-remove class="btn">Listemden çıkar</button>
       </div>` : '<p class="mt-6 text-[14px] text-mute">Puan vermek ve listene eklemek için giriş yap.</p>'}
     </div>${CLOSE}</div>`;
-  dlg.showModal();
+  show();
   if (!me) return;
 
   const say = (s: string) => { find('[data-state]').textContent = s; };
@@ -210,5 +213,49 @@ export function openAccount(redraw: () => void, posters: () => void) {
       catch (err) { say(`Eklenemedi: ${message(err)}`); }
     });
   }
-  dlg.showModal();
+  show();
+}
+
+/* ---------- Ekleme penceresi ---------- */
+export function openAdd(redraw: () => void) {
+  body.innerHTML = `<div class="p-5 sm:p-7">
+    <h2 id="dName" class="pr-12 text-[24px] leading-tight">Film ya da dizi ekle</h2>
+    <input data-find type="text" autocomplete="off" class="field mt-5 w-full" placeholder="Adını yaz" aria-label="Eklenecek filmin ya da dizinin adı" autofocus />
+    <p data-state class="mt-3 min-h-5 text-[13px] text-mute" aria-live="polite"></p>
+    <ul data-hits class="max-h-[56dvh] overflow-y-auto"></ul>
+  ${CLOSE}</div>`;
+  const say = (s: string) => { find('[data-state]').textContent = s; };
+  const list = find('[data-hits]');
+  const input = find<HTMLInputElement>('[data-find]');
+  let hits: Hit[] = [];
+  let timer = 0;
+  let turn = 0; // eski aramanın geç gelen sonucu yenisinin üstüne yazmasın
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    const mine = ++turn;
+    const q = input.value.trim();
+    if (q.length < 2) { hits = []; list.innerHTML = ''; say(''); return; }
+    timer = window.setTimeout(async () => {
+      try {
+        const found = await store.searchTitles(q);
+        if (mine !== turn || !list.isConnected) return;
+        hits = found;
+        say(found.length ? '' : 'Bu adla bir şey bulunamadı. Orijinal adıyla da deneyebilirsin.');
+        list.innerHTML = found.map((h, i) => `<li><button type="button" class="row !grid-cols-[44px_minmax(0,1fr)]" data-hit="${i}">
+          ${h.poster ? `<span class="poster bg-surface-2" aria-hidden="true"><img src="https://image.tmdb.org/t/p/w92${h.poster}" alt="" loading="lazy" /></span>` : '<span class="poster bg-surface-2" aria-hidden="true"></span>'}
+          <span class="min-w-0"><span class="block truncate font-display text-[15px] font-semibold">${esc(h.name)}</span>
+            <span class="block text-[13px] text-mute">${h.year ? `${h.year}, ` : ''}${h.kind}</span></span></button></li>`).join('');
+      } catch (e) { if (mine === turn && list.isConnected) say(message(e)); }
+    }, 350);
+  });
+  list.addEventListener('click', async (e) => {
+    const h = hits[Number((e.target as HTMLElement).closest<HTMLElement>('[data-hit]')?.dataset.hit ?? -1)];
+    if (!h) return;
+    say('Açılıyor.');
+    try {
+      const t = await store.pick(h);
+      if (dlg.open && list.isConnected) openTitle(t, undefined, redraw);
+    } catch (err) { if (list.isConnected) say(message(err)); }
+  });
+  show();
 }
