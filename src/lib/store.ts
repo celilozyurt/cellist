@@ -188,7 +188,7 @@ async function readKey(): Promise<string> {
 }
 export async function searchTitles(q: string): Promise<Hit[]> {
   const key = await readKey();
-  if (!key) throw new Error('Arama için yöneticinin Yönetim bölümüne TMDB anahtarını girmesi gerekiyor.');
+  if (!key) throw new Error('Arama için yöneticinin Yönetim paneline TMDB anahtarını girmesi gerekiyor.');
   return search(q, key);
 }
 /** Arama sonucunu kataloğa hazırlar. Listeye yazma işini save yapar. */

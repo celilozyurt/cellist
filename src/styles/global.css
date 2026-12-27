@@ -74,6 +74,10 @@ html[data-theme="light"] {
 
   .hbtn { @apply inline-flex size-10 cursor-pointer items-center justify-center rounded-lg border-[1.5px] border-line-2 text-ink transition-colors hover:bg-surface-2; }
 
+  .hbtn[aria-expanded="true"], .hbtn[data-here] { @apply border-accent bg-surface-2; }
+  /* Hesap menüsündeki satırlar */
+  .mitem { @apply flex min-h-10 w-full cursor-pointer items-center rounded-lg px-3 text-left text-[14px] font-semibold text-ink no-underline transition-colors hover:bg-surface-2; }
+
   /* Puanlar: mavi olan benim, yıldızlı olan IMDb'nin */
   .mine { @apply inline-flex min-w-8 items-center justify-center rounded-full bg-accent px-2 py-0.5 font-display text-[13px] font-bold text-white tabular-nums; }
   .imdb { @apply inline-flex items-center gap-1 text-[13px] font-semibold text-ink tabular-nums; }

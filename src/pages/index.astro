@@ -17,13 +17,21 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
         <a href="#izleyeceklerim" data-page="izleyeceklerim" class="sec">Sıradakiler</a>
         <a href="#top250" data-page="top250" class="sec">IMDb Top 250</a>
         <a href="#listeler" data-page="listeler" class="sec">İzleme Listeleri</a>
-        <a href="#yonetim" data-page="yonetim" id="admin" class="sec" hidden>Yönetim</a>
       </nav>
       <div class="flex gap-2">
         <button id="add" type="button" class="btn btn-main" hidden>Ekle</button>
-        <button id="account" type="button" class="hbtn" aria-label="Hesabım" hidden>
-          <svg class="size-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c1-4.500 4-6.500 8-6.500s7 2 8 6.500" /></svg>
-        </button>
+        <!-- Kişi simgesi ve açılan menüsü; Yönetim paneli sadece yöneticide görünür -->
+        <div id="accountBox" class="relative" hidden>
+          <button id="account" type="button" class="hbtn" aria-label="Hesap menüsü" aria-haspopup="menu" aria-expanded="false" aria-controls="menu">
+            <svg class="size-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c1-4.500 4-6.500 8-6.500s7 2 8 6.500" /></svg>
+          </button>
+          <div id="menu" role="menu" aria-label="Hesap" class="absolute top-12 right-0 z-30 w-[230px] rounded-xl border border-line-2 bg-surface p-1.5 shadow-[0_18px_50px_rgb(0_0_0/.4)]" hidden>
+            <p class="border-b border-line mb-1.5 px-3 pt-2 pb-2.5"><b id="menuName" class="block truncate font-display text-[14px]"></b><span id="menuLogin" class="block truncate text-[12.5px] text-mute"></span></p>
+            <a href="#yonetim" id="admin" role="menuitem" class="mitem" hidden>Yönetim paneli</a>
+            <button type="button" id="settings" role="menuitem" class="mitem">Ayarlar</button>
+            <button type="button" id="logout" role="menuitem" class="mitem">Çıkış yap</button>
+          </div>
+        </div>
         <button id="theme" type="button" class="hbtn" aria-label="Açık ya da koyu görünüme geç">
           <svg class="size-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor" /></svg>
         </button>

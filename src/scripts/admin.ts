@@ -23,7 +23,7 @@ const seen = (iso: string | null) =>
 
 export async function openAdmin(root: HTMLElement, posters: () => void) {
   root.innerHTML = `<div class="mx-auto max-w-[860px] pt-8">
-    <h1 class="text-[26px]">Yönetim</h1>
+    <h1 class="text-[26px]">Yönetim paneli</h1>
     <h2 class="mt-7 text-[17px]">Yeni üye</h2>
     <form data-new class="mt-3 grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end">
       <label class="lbl">Adı<input name="name" maxlength="40" required autocomplete="off" class="box" /></label>

@@ -107,12 +107,11 @@ export function openTitle(t: Title, owner: Member | undefined, redraw: () => voi
   paint();
 }
 
-/* ---------- Hesap penceresi ---------- */
-export function openAccount(redraw: () => void, posters: () => void) {
+/* ---------- Ayarlar penceresi ---------- */
+export function openSettings(redraw: () => void, posters: () => void) {
   const me = state.me!;
   body.innerHTML = `<div class="p-5 sm:p-7">
-    <h2 id="dName" class="pr-12 text-[24px] leading-tight">${esc(me.name)}</h2>
-    <p class="mt-1.5 text-[14px] text-mute">${esc(store.showLogin(state.email))}${me.isAdmin ? ', yönetici' : ''}</p>
+    <h2 id="dName" class="pr-12 text-[24px] leading-tight">Ayarlar</h2>
     <h3 class="mt-7 text-[17px]">IMDb'den aktar</h3>
     <p class="mt-1 text-[13px] text-mute">IMDb'de puanların sayfasındaki Export ile indirdiğin .csv dosyasını seç. Aynı film listende varsa puanı IMDb'dekiyle değişir.</p>
     <div class="mt-3 flex flex-wrap items-center gap-3">
@@ -125,7 +124,6 @@ export function openAccount(redraw: () => void, posters: () => void) {
       <button class="btn">Şifremi değiştir</button>
     </form>` : ''}
     <p data-state class="mt-3 min-h-5 text-[13px] text-mute" aria-live="polite"></p>
-    <button type="button" data-out class="btn mt-3">Çıkış yap</button>
   ${CLOSE}</div>`;
   const say = (s: string) => { find('[data-state]').textContent = s; };
 
@@ -161,7 +159,6 @@ export function openAccount(redraw: () => void, posters: () => void) {
     try { await store.changePassword(String(new FormData(form).get('pw'))); form.reset(); say('Şifren değişti.'); }
     catch (err) { say(`Şifre değişmedi: ${message(err)}`); }
   });
-  find('[data-out]').addEventListener('click', async () => { await store.signOut(); location.reload(); });
 
   show();
 }

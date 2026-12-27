@@ -3,7 +3,7 @@ import * as store from '../lib/store';
 import { average, counts, score, select, type Filter, type Sort } from '../lib/titles';
 import type { Item, Member, Status, Title } from '../lib/types';
 import { openAdmin } from './admin';
-import { openAccount, openAdd, openTitle } from './dialogs';
+import { openAdd, openSettings, openTitle } from './dialogs';
 import { card, esc, poster, row } from './parts';
 
 const { state } = store;
@@ -51,7 +51,7 @@ function summary(all: Item[], shown: Item[]): string {
 }
 
 const EMPTY: Record<string, string> = {
-  izlediklerim: 'Henüz izlediğin bir şey yok. Yukarıdaki Ekle düğmesiyle bir film bulup puan ver ya da hesap düğmesinden IMDb puanlarını aktar.',
+  izlediklerim: 'Henüz izlediğin bir şey yok. Yukarıdaki Ekle düğmesiyle bir film bulup puan ver ya da kişi simgesinden Ayarlar\'a girip IMDb puanlarını aktar.',
   izleyeceklerim: 'Sırada bekleyen bir şey yok. Yukarıdaki Ekle düğmesiyle bir film bulup "Sıradakilere ekle" de.',
   liste: 'Bu liste henüz boş.',
 };
@@ -138,6 +138,7 @@ function route() {
     if (!member) page = 'listeler';
   }
   if (page === 'yonetim' && (!state.me?.isAdmin || store.demo)) page = 'izlediklerim';
+  $('account').toggleAttribute('data-here', page === 'yonetim');
   const nav = page === 'liste' ? 'listeler' : page;
   document.querySelectorAll<HTMLElement>('[data-page]').forEach((a) => {
     if (a.dataset.page !== nav) return a.removeAttribute('aria-current');
@@ -176,8 +177,10 @@ function posters() {
 
 /** Veri hazır: hesap düğmesini göster ve açık bölümü çiz */
 function ready() {
-  $('account').hidden = $('add').hidden = !state.me || store.demo;
+  $('accountBox').hidden = $('add').hidden = !state.me || store.demo;
   $('admin').hidden = !state.me?.isAdmin || store.demo;
+  $('menuName').textContent = state.me?.name ?? '';
+  $('menuLogin').textContent = store.showLogin(state.email);
   route();
   posters();
   if (state.me && !store.demo) store.refreshRatings().then(() => { if (page !== 'listeler') draw(); }, console.warn);
@@ -213,7 +216,14 @@ $('list').addEventListener('click', (e) => {
   if (t) openTitle(t, owner(), () => { drawGenres(); draw(); });
 });
 const refresh = () => { if (page !== 'listeler' && page !== 'yonetim') drawGenres(); draw(); };
-$('account').addEventListener('click', () => openAccount(refresh, posters));
+/* Hesap menüsü: dışına tıklayınca, bir satır seçilince ya da Escape ile kapanır */
+const menu = (open: boolean) => { $('menu').hidden = !open; $('account').setAttribute('aria-expanded', String(open)); };
+document.addEventListener('click', (e) => menu($('account').contains(e.target as Node) && Boolean($('menu').hidden)));
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !$('menu').hidden) { menu(false); $('account').focus(); }
+});
+$('settings').addEventListener('click', () => openSettings(refresh, posters));
+$('logout').addEventListener('click', async () => { await store.signOut(); location.href = location.pathname; });
 $('add').addEventListener('click', () => openAdd(refresh));
 $('theme').addEventListener('click', () => {
   const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
