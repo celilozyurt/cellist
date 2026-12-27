@@ -53,9 +53,18 @@ language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.cl_members where user_id = (select auth.uid()) and is_admin);
 $$;
 
--- Yönetici siteden yeni üye ekler: hesap yoksa açar, varsa şifresine dokunmadan üye yapar.
--- Dönen değer: 'yeni' ya da 'vardi'
+-- Yönetim: üyeleri yönetici açar, şifrelerini yönetici verir. Hiçbir adımda mail gitmez.
+-- Kullanıcı adıyla açılan hesapların e-postası "ad@cellist.invalid" olarak tutulur (gerçek bir adres değildir).
 drop function if exists public.cl_add_member(text, text);
+
+-- Yönetici bu hesabın şifresine dokunabilir mi? (Yöneticilerin şifresi buradan değişmez)
+create or replace function public.cl_protected(p_user uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.admins where user_id = p_user)
+      or exists (select 1 from public.cl_members where user_id = p_user and is_admin);
+$$;
+
+-- Hesap yoksa açar ('yeni'), varsa verilen şifreyi ona yazar ('vardi'); ikisinde de üye yapar
 create or replace function public.cl_create_member(p_email text, p_name text, p_password text) returns text
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -65,9 +74,9 @@ declare
 begin
   if not public.cl_is_admin() then raise exception 'yetki yok'; end if;
   if mail !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' then raise exception 'e-posta hatali'; end if;
+  if p_password is null or length(p_password) < 8 or octet_length(p_password) > 72 then raise exception 'sifre hatali'; end if;
   select id into uid from auth.users where lower(email) = mail limit 1;
   if uid is null then
-    if length(p_password) < 8 or octet_length(p_password) > 72 then raise exception 'sifre hatali'; end if;
     uid := gen_random_uuid();
     insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
       raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
@@ -78,13 +87,60 @@ begin
     insert into auth.identities (provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
     values (uid::text, uid, jsonb_build_object('sub', uid::text, 'email', mail, 'email_verified', true), 'email', now(), now(), now());
     sonuc := 'yeni';
+  else
+    if public.cl_protected(uid) then raise exception 'yonetici hesabi'; end if;
+    update auth.users set encrypted_password = extensions.crypt(p_password, extensions.gen_salt('bf')),
+      email_confirmed_at = coalesce(email_confirmed_at, now()), updated_at = now() where id = uid;
   end if;
   insert into public.cl_members (user_id, name) values (uid, trim(p_name))
   on conflict (user_id) do update set name = excluded.name;
   return sonuc;
 end $$;
-revoke execute on function public.cl_create_member(text, text, text) from public, anon;
-grant execute on function public.cl_create_member(text, text, text) to authenticated;
+
+-- Yönetim ekranındaki üye listesi
+create or replace function public.cl_users()
+returns table (user_id uuid, name text, login text, is_admin boolean, last_sign_in_at timestamptz)
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.cl_is_admin() then raise exception 'yetki yok'; end if;
+  return query select m.user_id, m.name, u.email::text, m.is_admin, u.last_sign_in_at
+    from public.cl_members m join auth.users u on u.id = m.user_id order by m.created_at;
+end $$;
+
+create or replace function public.cl_set_password(p_user uuid, p_password text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.cl_is_admin() then raise exception 'yetki yok'; end if;
+  if p_password is null or length(p_password) < 8 or octet_length(p_password) > 72 then raise exception 'sifre hatali'; end if;
+  if not exists (select 1 from public.cl_members where user_id = p_user) then raise exception 'uye yok'; end if;
+  if public.cl_protected(p_user) then raise exception 'yonetici hesabi'; end if;
+  update auth.users set encrypted_password = extensions.crypt(p_password, extensions.gen_salt('bf')),
+    email_confirmed_at = coalesce(email_confirmed_at, now()), updated_at = now() where id = p_user;
+end $$;
+
+create or replace function public.cl_rename_member(p_user uuid, p_name text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.cl_is_admin() then raise exception 'yetki yok'; end if;
+  update public.cl_members set name = trim(p_name) where user_id = p_user;
+end $$;
+
+-- Üyeyi, listesini ve notlarını siler. Kullanıcı adıyla açılmışsa hesabı da silinir;
+-- gerçek e-postalı hesap Supabase'de kalır ama Cellist'e giremez.
+create or replace function public.cl_delete_member(p_user uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.cl_is_admin() then raise exception 'yetki yok'; end if;
+  if public.cl_protected(p_user) then raise exception 'yonetici hesabi'; end if;
+  delete from public.cl_members where user_id = p_user;
+  delete from auth.users where id = p_user and email like '%@cellist.invalid';
+end $$;
+
+revoke execute on function public.cl_protected(uuid) from public, anon, authenticated;
+revoke execute on function public.cl_create_member(text, text, text), public.cl_users(), public.cl_set_password(uuid, text),
+  public.cl_rename_member(uuid, text), public.cl_delete_member(uuid) from public, anon;
+grant execute on function public.cl_create_member(text, text, text), public.cl_users(), public.cl_set_password(uuid, text),
+  public.cl_rename_member(uuid, text), public.cl_delete_member(uuid) to authenticated;
 
 -- ---------- Güvenlik (Row Level Security) ----------
 alter table public.cl_members enable row level security;

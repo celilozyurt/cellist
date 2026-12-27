@@ -4,6 +4,7 @@ import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import * as sample from '../data/sample';
 import type { ImdbRow } from './imdb-csv';
 import { SUPABASE_KEY, SUPABASE_URL, hasDb } from './config';
+import { fold } from './titles';
 import { details, lookup, search, type Hit } from './tmdb';
 import type { Entry, Member, Title } from './types';
 
@@ -94,9 +95,9 @@ export async function boot() {
   if (data.session) await loadMember(data.session);
 }
 
-export async function signIn(email: string, password: string) {
-  const { data, error } = await sb.auth.signInWithPassword({ email, password });
-  if (error) throw new Error(error.code === 'invalid_credentials' ? 'E-posta ya da şifre hatalı.' : `Giriş yapılamadı: ${error.message}`);
+export async function signIn(login: string, password: string) {
+  const { data, error } = await sb.auth.signInWithPassword({ email: toEmail(login), password });
+  if (error) throw new Error(error.code === 'invalid_credentials' ? 'Kullanıcı adı ya da şifre hatalı.' : `Giriş yapılamadı: ${error.message}`);
   await loadMember(data.session);
 }
 export async function signOut() {
@@ -187,7 +188,7 @@ async function readKey(): Promise<string> {
 }
 export async function searchTitles(q: string): Promise<Hit[]> {
   const key = await readKey();
-  if (!key) throw new Error('Arama için yöneticinin hesap penceresine TMDB anahtarını girmesi gerekiyor.');
+  if (!key) throw new Error('Arama için yöneticinin Yönetim bölümüne TMDB anahtarını girmesi gerekiyor.');
   return search(q, key);
 }
 /** Arama sonucunu kataloğa hazırlar. Listeye yazma işini save yapar. */
@@ -222,23 +223,44 @@ export async function fillPosters(onProgress: (done: number, total: number) => v
   } finally { filling = false; }
 }
 
-const ADD_ERRORS: Record<string, string> = {
-  'yetki yok': 'Üyeyi sadece yönetici ekleyebilir.',
-  'e-posta hatali': 'E-posta adresi hatalı görünüyor.',
+/* ---------- Kullanıcı adı ---------- */
+// Supabase hesabı e-posta ister. Kullanıcı adı, gerçek olmayan bir adrese çevrilir; ekranda hiç görünmez.
+const DOMAIN = '@cellist.invalid';
+/** "Hilal Öz" → "hilaloz" */
+export const slug = (s: string) => fold(s).replace(/[^a-z0-9._-]/g, '').slice(0, 30);
+export const toEmail = (login: string) => (login.includes('@') ? login.trim().toLowerCase() : slug(login) + DOMAIN);
+export const showLogin = (email: string) => (email.endsWith(DOMAIN) ? email.slice(0, -DOMAIN.length) : email);
+
+/* ---------- Yönetim (veritabanı sadece yöneticiye izin verir) ---------- */
+export interface User { userId: string; name: string; login: string; isAdmin: boolean; lastSignIn: string | null }
+
+const ERRORS: Record<string, string> = {
+  'yetki yok': 'Bunu sadece yönetici yapabilir.',
+  'e-posta hatali': 'Kullanıcı adı ya da e-posta hatalı görünüyor.',
   'sifre hatali': 'Şifre en az 8 karakter olmalı ve çok uzun olmamalı.',
+  'yonetici hesabi': 'Bu bir yönetici hesabı, şifresi buradan değişmez.',
+  'uye yok': 'Bu üye artık yok. Sayfayı yenile.',
 };
-/** Yeni hesap açıp üye yapar. Hesap zaten varsa şifresine dokunmaz ve false döner. */
-export async function addMember(email: string, name: string, password: string): Promise<boolean> {
-  const { data, error } = await sb.rpc('cl_create_member', { p_email: email, p_name: name, p_password: password });
-  if (error?.code === 'PGRST202') throw new Error('Önce cellist-uye.sql dosyasını Supabase\'de bir kez çalıştır.');
-  if (error) throw new Error(ADD_ERRORS[error.message] ?? error.message);
-  const { data: s } = await sb.auth.getSession();
-  if (s.session) await loadMember(s.session);
-  return data === 'yeni';
+async function rpc<T>(name: string, args: Record<string, string> = {}): Promise<T> {
+  const { data, error } = await sb.rpc(name, args);
+  if (error?.code === 'PGRST202') throw new Error('Önce cellist-yonetim.sql dosyasını Supabase\'de bir kez çalıştır.');
+  if (error) throw new Error(ERRORS[error.message] ?? error.message);
+  return data as T;
 }
-export async function removeMember(userId: string) {
-  check(await sb.from('cl_members').delete().eq('user_id', userId));
-  state.members = state.members.filter((m) => m.userId !== userId);
+export async function listUsers(): Promise<User[]> {
+  const rows = await rpc<{ user_id: string; name: string; login: string; is_admin: boolean; last_sign_in_at: string | null }[]>('cl_users');
+  state.members = rows.map((r) => ({ userId: r.user_id, name: r.name, isAdmin: r.is_admin }));
+  return rows.map((r) => ({ userId: r.user_id, name: r.name, login: showLogin(r.login), isAdmin: r.is_admin, lastSignIn: r.last_sign_in_at }));
+}
+/** Hesap zaten varsa şifresi verilen şifre olur ve false döner */
+export async function createUser(login: string, name: string, password: string): Promise<boolean> {
+  if (!login.includes('@') && slug(login).length < 3) throw new Error('Kullanıcı adı en az 3 harf ya da rakam olmalı.');
+  return (await rpc<string>('cl_create_member', { p_email: toEmail(login), p_name: name, p_password: password })) === 'yeni';
+}
+export const setPassword = (userId: string, password: string) => rpc<null>('cl_set_password', { p_user: userId, p_password: password });
+export const renameUser = (userId: string, name: string) => rpc<null>('cl_rename_member', { p_user: userId, p_name: name });
+export async function deleteUser(userId: string) {
+  await rpc<null>('cl_delete_member', { p_user: userId });
   state.entries = state.entries.filter((e) => e.userId !== userId);
   reindex();
 }

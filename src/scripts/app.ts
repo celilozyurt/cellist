@@ -2,13 +2,14 @@
 import * as store from '../lib/store';
 import { average, counts, score, select, type Filter, type Sort } from '../lib/titles';
 import type { Item, Member, Status, Title } from '../lib/types';
+import { openAdmin } from './admin';
 import { openAccount, openAdd, openTitle } from './dialogs';
 import { card, esc, poster, row } from './parts';
 
 const { state } = store;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-type Page = 'izlediklerim' | 'izleyeceklerim' | 'top250' | 'listeler' | 'liste';
+type Page = 'izlediklerim' | 'izleyeceklerim' | 'top250' | 'listeler' | 'liste' | 'yonetim';
 let page: Page = 'izlediklerim';
 /** "liste" sayfasında açık olan üye ve listesi */
 let member: Member | undefined;
@@ -56,6 +57,7 @@ const EMPTY: Record<string, string> = {
 };
 
 function draw() {
+  if (page === 'yonetim') return; // formu silmemek için bir kez çizilir
   if (page === 'listeler') return drawMembers();
   if (!state.me && page !== 'top250') return;
   const all = items();
@@ -89,8 +91,8 @@ function drawLogin(note = '') {
   $('sum').textContent = '';
   $('list').innerHTML = `<form id="login" class="mx-auto mt-10 grid max-w-[380px] gap-4">
     <h1 class="text-[26px]">Giriş yap</h1>
-    <p class="text-[14px] leading-relaxed text-mute">Listeleri sadece üyeler görür. IMDb Top 250 herkese açık.</p>
-    <label class="lbl">E-posta<input name="email" type="email" autocomplete="username" required class="box" /></label>
+    <p class="text-[14px] leading-relaxed text-mute">Hesabını e-postayla açtıysan e-postanı yaz. IMDb Top 250 herkese açık.</p>
+    <label class="lbl">Kullanıcı adı<input name="email" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required class="box" /></label>
     <label class="lbl">Şifre<input name="pass" type="password" autocomplete="current-password" required class="box" /></label>
     <button class="btn btn-main">Giriş yap</button>
     <p id="loginErr" class="min-h-5 text-[13px] text-danger" aria-live="polite">${esc(note)}</p>
@@ -128,13 +130,14 @@ function drawGenres() {
 
 function route() {
   const [p, id] = location.hash.slice(1).split('/');
-  page = (['izleyeceklerim', 'top250', 'listeler', 'liste'] as const).find((x) => x === p) ?? 'izlediklerim';
+  page = (['izleyeceklerim', 'top250', 'listeler', 'liste', 'yonetim'] as const).find((x) => x === p) ?? 'izlediklerim';
   if (page === 'liste') {
     const next = state.members.find((m) => m.userId === id);
     if (next !== member) memberStatus = 'izlendi';
     member = next;
     if (!member) page = 'listeler';
   }
+  if (page === 'yonetim' && (!state.me?.isAdmin || store.demo)) page = 'izlediklerim';
   const nav = page === 'liste' ? 'listeler' : page;
   document.querySelectorAll<HTMLElement>('[data-page]').forEach((a) => {
     if (a.dataset.page !== nav) return a.removeAttribute('aria-current');
@@ -148,6 +151,12 @@ function route() {
     $('memberHead').innerHTML = `<h1 class="text-[26px]">${esc(member!.name)}</h1><div class="seg" role="group" aria-label="Liste">
       ${([['izlendi', 'İzledikleri'], ['izlenecek', 'İzleyecekleri']] as const).map(([v, l]) => `<button type="button" data-s="${v}" aria-pressed="${v === memberStatus}">${l}</button>`).join('')}</div>`;
   if (!state.me && page !== 'top250') return drawLogin();
+  if (page === 'yonetim') {
+    $('filters').hidden = true;
+    $('sum').textContent = '';
+    void openAdmin($('list'), posters);
+    return;
+  }
   setFilters();
   draw();
 }
@@ -168,6 +177,7 @@ function posters() {
 /** Veri hazır: hesap düğmesini göster ve açık bölümü çiz */
 function ready() {
   $('account').hidden = $('add').hidden = !state.me || store.demo;
+  $('admin').hidden = !state.me?.isAdmin || store.demo;
   route();
   posters();
   if (state.me && !store.demo) store.refreshRatings().then(() => { if (page !== 'listeler') draw(); }, console.warn);
@@ -202,7 +212,7 @@ $('list').addEventListener('click', (e) => {
   const t = state.titles.get((e.target as HTMLElement).closest<HTMLElement>('[data-id]')?.dataset.id ?? '');
   if (t) openTitle(t, owner(), () => { drawGenres(); draw(); });
 });
-const refresh = () => { if (page !== 'listeler') drawGenres(); draw(); };
+const refresh = () => { if (page !== 'listeler' && page !== 'yonetim') drawGenres(); draw(); };
 $('account').addEventListener('click', () => openAccount(refresh, posters));
 $('add').addEventListener('click', () => openAdd(refresh));
 $('theme').addEventListener('click', () => {

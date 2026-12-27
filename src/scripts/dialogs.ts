@@ -112,7 +112,7 @@ export function openAccount(redraw: () => void, posters: () => void) {
   const me = state.me!;
   body.innerHTML = `<div class="p-5 sm:p-7">
     <h2 id="dName" class="pr-12 text-[24px] leading-tight">${esc(me.name)}</h2>
-    <p class="mt-1.5 text-[14px] text-mute">${esc(state.email)}${me.isAdmin ? ', yönetici' : ''}</p>
+    <p class="mt-1.5 text-[14px] text-mute">${esc(store.showLogin(state.email))}${me.isAdmin ? ', yönetici' : ''}</p>
     <h3 class="mt-7 text-[17px]">IMDb'den aktar</h3>
     <p class="mt-1 text-[13px] text-mute">IMDb'de puanların sayfasındaki Export ile indirdiğin .csv dosyasını seç. Aynı film listende varsa puanı IMDb'dekiyle değişir.</p>
     <div class="mt-3 flex flex-wrap items-center gap-3">
@@ -120,29 +120,10 @@ export function openAccount(redraw: () => void, posters: () => void) {
       <button type="button" data-import class="btn btn-main" hidden></button>
       <span data-csvstate class="text-[13px] text-mute" aria-live="polite"></span>
     </div>
-    <form data-pw class="mt-8 flex flex-wrap items-end gap-2">
-      <label class="lbl min-w-[220px] flex-1">Yeni şifre<input name="pw" type="password" minlength="8" required autocomplete="new-password" class="box" /></label>
+    ${me.isAdmin ? `<form data-pw class="mt-8 flex flex-wrap items-end gap-2">
+      <label class="lbl min-w-[220px] flex-1">Yeni şifrem<input name="pw" type="password" minlength="8" required autocomplete="new-password" class="box" /></label>
       <button class="btn">Şifremi değiştir</button>
-    </form>
-    ${me.isAdmin ? `<form data-tmdb class="mt-8">
-      <h3 class="text-[17px]">Afişler</h3>
-      <p class="mt-1 text-[13px] text-mute">TMDB anahtarını bir kez kaydet, afişler ve Türkçe adlar kendiliğinden gelir.</p>
-      <div class="mt-3 flex flex-wrap items-end gap-2">
-        <label class="lbl min-w-[220px] flex-1">TMDB anahtarı<input name="key" type="password" required autocomplete="off" class="box" /></label>
-        <button class="btn">Kaydet</button>
-      </div>
-      <p data-tmdbstate class="mt-2 min-h-5 text-[13px] text-mute" aria-live="polite"></p>
-    </form>
-    <h3 class="mt-6 text-[17px]">Üyeler</h3>
-    <ul data-members class="mt-2"></ul>
-    <form data-add class="mt-4 grid gap-3 sm:grid-cols-2">
-      <label class="lbl">E-posta<input name="email" type="email" required autocomplete="off" class="box" /></label>
-      <label class="lbl">Sitede görünecek ad<input name="name" maxlength="40" required autocomplete="off" class="box" /></label>
-      <label class="lbl">İlk şifresi<input name="pass" type="text" minlength="8" maxlength="72" required autocomplete="off" class="box" /></label>
-      <button class="btn btn-main self-end">Üye ekle</button>
-    </form>
-    <p class="mt-2 text-[13px] text-mute">Bu e-postayı ve şifreyi ona ver. Girdikten sonra şifresini buradan kendisi değiştirebilir.</p>
-    <p data-addstate class="mt-2 min-h-5 text-[13px] text-ink" aria-live="polite"></p>` : ''}
+    </form>` : ''}
     <p data-state class="mt-3 min-h-5 text-[13px] text-mute" aria-live="polite"></p>
     <button type="button" data-out class="btn mt-3">Çıkış yap</button>
   ${CLOSE}</div>`;
@@ -174,7 +155,7 @@ export function openAccount(redraw: () => void, posters: () => void) {
     go.disabled = false;
   });
 
-  find<HTMLFormElement>('[data-pw]').addEventListener('submit', async (e) => {
+  if (me.isAdmin) find<HTMLFormElement>('[data-pw]').addEventListener('submit', async (e) => {
     e.preventDefault();
     const form = e.currentTarget as HTMLFormElement;
     try { await store.changePassword(String(new FormData(form).get('pw'))); form.reset(); say('Şifren değişti.'); }
@@ -182,47 +163,6 @@ export function openAccount(redraw: () => void, posters: () => void) {
   });
   find('[data-out]').addEventListener('click', async () => { await store.signOut(); location.reload(); });
 
-  if (me.isAdmin) {
-    find<HTMLFormElement>('[data-tmdb]').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const form = e.currentTarget as HTMLFormElement;
-      const tell = (s: string) => { find('[data-tmdbstate]').textContent = s; };
-      tell('Anahtar deneniyor.');
-      try {
-        await store.saveTmdbKey(String(new FormData(form).get('key')).trim());
-        form.reset();
-        tell('Kaydedildi. Afişler geliyor, pencereyi kapatabilirsin.');
-        posters();
-      } catch (err) { tell(`Kaydedilemedi: ${message(err)}`); }
-    });
-    const list = find('[data-members]');
-    const draw = () => {
-      list.innerHTML = state.members.map((m) => `<li class="flex min-h-12 items-center justify-between border-b border-line text-[14px]">${esc(m.name)}
-        ${m.isAdmin ? '<span class="text-[13px] text-mute">Yönetici</span>' : `<button type="button" data-kick="${esc(m.userId)}" class="btn min-h-8 px-3">Çıkar</button>`}</li>`).join('');
-    };
-    draw();
-    list.addEventListener('click', async (e) => {
-      const m = state.members.find((x) => x.userId === (e.target as HTMLElement).closest<HTMLElement>('[data-kick]')?.dataset.kick);
-      if (!m || !confirm(`${m.name} üyelikten çıkarılsın mı? Listesi ve notları da silinir.`)) return;
-      try { await store.removeMember(m.userId); draw(); redraw(); say(`${m.name} çıkarıldı.`); }
-      catch (err) { say(`Çıkarılamadı: ${message(err)}`); }
-    });
-    find<HTMLFormElement>('[data-add]').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const form = e.currentTarget as HTMLFormElement;
-      const d = new FormData(form);
-      const btn = form.querySelector('button')!;
-      const tell = (s: string) => { find('[data-addstate]').textContent = s; };
-      const name = String(d.get('name')).trim();
-      btn.disabled = true;
-      try {
-        const fresh = await store.addMember(String(d.get('email')), name, String(d.get('pass')));
-        form.reset(); draw(); redraw();
-        tell(fresh ? `${name} eklendi, artık giriş yapabilir.` : `${name} eklendi. Bu e-postanın hesabı zaten vardı, eski şifresiyle girer.`);
-      } catch (err) { tell(`Eklenemedi: ${message(err)}`); }
-      btn.disabled = false;
-    });
-  }
   show();
 }
 
