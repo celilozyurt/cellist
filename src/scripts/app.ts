@@ -9,7 +9,7 @@ import { card, esc, poster, row } from './parts';
 const { state } = store;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-type Page = 'izlediklerim' | 'izleyeceklerim' | 'top250' | 'listeler' | 'liste' | 'yonetim';
+type Page = 'izlediklerim' | 'izleyeceklerim' | 'top250' | 'listeler' | 'liste' | 'yonetim' | 'giris';
 let page: Page = 'izlediklerim';
 /** "liste" sayfasında açık olan üye ve listesi */
 let member: Member | undefined;
@@ -22,7 +22,7 @@ const S: Record<Sort, string> = {
   rank: 'IMDb sırası', recent: 'Son puanlanan', mine: 'Benim puanım', cellist: 'Cellist puanı', imdb: 'IMDb puanı', year: 'Yapım yılı', name: 'Ad (A-Z)',
 };
 const status = (): Status => (page === 'liste' ? memberStatus : page === 'izleyeceklerim' ? 'izlenecek' : 'izlendi');
-const owner = () => (page === 'liste' ? member : page === 'top250' ? undefined : state.me ?? undefined);
+const owner = () => (page === 'liste' ? member : page === 'top250' ? undefined : state.me ?? store.siteOwner());
 const sorts = (): Sort[] =>
   page === 'top250' ? ['rank', 'cellist', 'imdb', 'year', 'name'] : status() === 'izlendi' ? ['recent', 'mine', 'imdb', 'year', 'name'] : ['imdb', 'year', 'name'];
 
@@ -44,7 +44,7 @@ function items(): Item[] {
 function summary(all: Item[], shown: Item[]): string {
   if (page === 'top250') {
     const seen = all.filter((i) => i.e?.status === 'izlendi').length;
-    return `${counts(shown)}.${state.me ? ` Bu listeden ${seen} ${topKind === 'film' ? 'film' : 'dizi'} izledin.` : ''}${state.me ? ' Mavi: Cellist puanı, yıldız: IMDb puanı.' : ''}`;
+    return `${counts(shown)}.${state.me ? ` Bu listeden ${seen} ${topKind === 'film' ? 'film' : 'dizi'} izledin.` : ''}${store.siteOwner() ? ' Mavi: Cellist puanı, yıldız: IMDb puanı.' : ''}`;
   }
   const avg = average(shown);
   return counts(shown) + (avg == null ? '' : `, puan ortalaması ${score(avg)}`);
@@ -58,15 +58,15 @@ const EMPTY: Record<string, string> = {
 
 function draw() {
   if (page === 'yonetim') return; // formu silmemek için bir kez çizilir
+  if (needsLogin()) return; // giriş formu açık, üstüne çizme
   if (page === 'listeler') return drawMembers();
-  if (!state.me && page !== 'top250') return;
   const all = items();
   const shown = select(all, f);
   $('filters').hidden = all.length === 0;
   $('sum').textContent = shown.length ? summary(all, shown) : '';
   $('list').innerHTML = shown.length
     ? `<ul class="${view === 'grid' ? 'grid-view' : 'border-t border-line'}">${shown.map(view === 'grid' ? card : row).join('')}</ul>`
-    : `<p class="mx-auto max-w-[46ch] py-16 text-center text-mute">${all.length ? 'Bu filtrelere uyan bir şey yok. Aramayı ya da kategoriyi değiştir.' : EMPTY[page]}</p>`;
+    : `<p class="mx-auto max-w-[46ch] py-16 text-center text-mute">${all.length ? 'Bu filtrelere uyan bir şey yok. Aramayı ya da kategoriyi değiştir.' : state.me ? EMPTY[page] : EMPTY.liste}</p>`;
 }
 
 function drawMembers() {
@@ -91,7 +91,7 @@ function drawLogin(note = '') {
   $('sum').textContent = '';
   $('list').innerHTML = `<form id="login" class="mx-auto mt-10 grid max-w-[380px] gap-4">
     <h1 class="text-[26px]">Giriş yap</h1>
-    <p class="text-[14px] leading-relaxed text-mute">Hesabını e-postayla açtıysan e-postanı yaz. IMDb Top 250 herkese açık.</p>
+    <p class="text-[14px] leading-relaxed text-mute">Kendi listeni yapmak ve üyelerin listelerine bakmak için.</p>
     <label class="lbl">Kullanıcı adı<input name="email" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required class="box" /></label>
     <label class="lbl">Şifre<input name="pass" type="password" autocomplete="current-password" required class="box" /></label>
     <button class="btn btn-main">Giriş yap</button>
@@ -114,7 +114,7 @@ const loginError = (e: unknown) =>
 function setFilters() {
   const list = sorts();
   f.sort = list[0];
-  $('sort').innerHTML = list.map((v) => `<option value="${v}">${v === 'mine' && page === 'liste' ? 'Verdiği puan' : S[v]}</option>`).join('');
+  $('sort').innerHTML = list.map((v) => `<option value="${v}">${v !== 'mine' ? S[v] : page === 'liste' ? 'Verdiği puan' : state.me ? S.mine : S.cellist}</option>`).join('');
   // Top 250'de film ve dizi ayrı listelerdir, "Tümü" yoktur
   $('kindAll').hidden = page === 'top250';
   f.kind = page === 'top250' ? topKind : '';
@@ -128,15 +128,19 @@ function drawGenres() {
   $<HTMLSelectElement>('genre').value = f.genre;
 }
 
+/** Girişsiz ziyaretçi yöneticinin listesini ve Top 250'yi görür; gerisi giriş ister */
+const needsLogin = () => !state.me && page !== 'top250' && (page === 'giris' || page === 'listeler' || !store.siteOwner());
+
 function route() {
   const [p, id] = location.hash.slice(1).split('/');
-  page = (['izleyeceklerim', 'top250', 'listeler', 'liste', 'yonetim'] as const).find((x) => x === p) ?? 'izlediklerim';
+  page = (['izleyeceklerim', 'top250', 'listeler', 'liste', 'yonetim', 'giris'] as const).find((x) => x === p) ?? 'izlediklerim';
   if (page === 'liste') {
     const next = state.members.find((m) => m.userId === id);
     if (next !== member) memberStatus = 'izlendi';
     member = next;
     if (!member) page = 'listeler';
   }
+  if (page === 'giris' && state.me) { history.replaceState(null, '', '#izlediklerim'); page = 'izlediklerim'; }
   if (page === 'yonetim' && (!state.me?.isAdmin || store.demo)) page = 'izlediklerim';
   $('account').toggleAttribute('data-here', page === 'yonetim');
   const nav = page === 'liste' ? 'listeler' : page;
@@ -151,7 +155,7 @@ function route() {
   if (page === 'liste')
     $('memberHead').innerHTML = `<h1 class="text-[26px]">${esc(member!.name)}</h1><div class="seg" role="group" aria-label="Liste">
       ${([['izlendi', 'İzledikleri'], ['izlenecek', 'İzleyecekleri']] as const).map(([v, l]) => `<button type="button" data-s="${v}" aria-pressed="${v === memberStatus}">${l}</button>`).join('')}</div>`;
-  if (!state.me && page !== 'top250') return drawLogin();
+  if (needsLogin()) return drawLogin();
   if (page === 'yonetim') {
     $('filters').hidden = true;
     $('sum').textContent = '';
@@ -178,12 +182,14 @@ function posters() {
 /** Veri hazır: hesap düğmesini göster ve açık bölümü çiz */
 function ready() {
   $('accountBox').hidden = $('add').hidden = !state.me || store.demo;
+  $('signin').hidden = Boolean(state.me) || store.demo;
+  $('listsNav').hidden = !state.me;
   $('admin').hidden = !state.me?.isAdmin || store.demo;
   $('menuName').textContent = state.me?.name ?? '';
   $('menuLogin').textContent = store.showLogin(state.email);
   route();
   posters();
-  if (state.me && !store.demo) store.refreshRatings().then(() => { if (page !== 'listeler') draw(); }, console.warn);
+  if (!store.demo) store.refreshRatings().then(() => { if (page !== 'listeler') draw(); }, console.warn);
 }
 
 /* ---------- Olaylar ---------- */
@@ -235,5 +241,5 @@ addEventListener('hashchange', route);
 store.boot().then(ready, (e) => {
   console.error(e);
   ready();
-  if (!state.me && page !== 'top250') drawLogin(e instanceof store.NotMember ? loginError(e) : `Liste açılamadı: ${loginError(e)}`);
+  if (needsLogin()) drawLogin(e instanceof store.NotMember ? loginError(e) : `Liste açılamadı: ${loginError(e)}`);
 });

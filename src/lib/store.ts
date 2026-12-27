@@ -29,8 +29,9 @@ let index = new Map<string, Entry>();
 const reindex = () => { index = new Map(state.entries.map((e) => [key(e.userId, e.titleId), e])); };
 
 export const entryOf = (userId: string | undefined, titleId: string) => (userId ? index.get(key(userId, titleId)) : undefined);
-/** Cellist puanı: yöneticinin puanı */
-export const cellist = (titleId: string) => entryOf(state.members.find((m) => m.isAdmin)?.userId, titleId)?.rating ?? null;
+/** Sitenin sahibi: Cellist puanı onun puanıdır, girişsiz ziyaretçi onun listesini görür */
+export const siteOwner = () => state.members.find((m) => m.isAdmin);
+export const cellist = (titleId: string) => entryOf(siteOwner()?.userId, titleId)?.rating ?? null;
 
 function check<T>(r: { data: T; error: { message: string } | null }): T {
   if (r.error) throw new Error(r.error.message);
@@ -61,10 +62,16 @@ async function loadTop() {
 interface EntryRow { user_id: string; title_id: string; status: Entry['status']; rating: number | null; rated_at: string | null }
 
 async function loadMember(session: Session) {
+  const list = await loadLists(session.user.id);
+  state.me = list.find((m) => m.userId === session.user.id)!;
+  state.email = session.user.email ?? '';
+}
+
+/** Veritabanının izin verdiği kadarını okur: üyeye bütün listeler, girişsiz ziyaretçiye sadece yöneticinin listesi */
+async function loadLists(userId?: string): Promise<Member[]> {
   const members = check(await sb.from('cl_members').select('*').order('created_at')) as { user_id: string; name: string; is_admin: boolean }[];
   const list = members.map((m) => ({ userId: m.user_id, name: m.name, isAdmin: m.is_admin }));
-  const me = list.find((m) => m.userId === session.user.id);
-  if (!me) throw new NotMember();
+  if (userId && !list.some((m) => m.userId === userId)) throw new NotMember();
   const [titles, entries] = await Promise.all([all<Title>('cl_titles', ['id']), all<EntryRow>('cl_entries', ['user_id', 'title_id'])]);
   // Top 250 dosyasındaki puan daha yeni; veritabanından sadece Türkçe adı ve afişi al
   for (const t of titles) {
@@ -75,8 +82,7 @@ async function loadMember(session: Session) {
   state.members = list;
   state.entries = entries.map((e) => ({ userId: e.user_id, titleId: e.title_id, status: e.status, rating: e.rating, ratedAt: e.rated_at ?? '' }));
   reindex();
-  state.me = me;
-  state.email = session.user.email ?? '';
+  return list;
 }
 
 export async function boot() {
@@ -93,6 +99,7 @@ export async function boot() {
   sb = createClient(SUPABASE_URL, SUPABASE_KEY);
   const { data } = await sb.auth.getSession();
   if (data.session) await loadMember(data.session);
+  else await loadLists().catch(console.warn); // okunamazsa giriş ekranı çıkar
 }
 
 export async function signIn(login: string, password: string) {

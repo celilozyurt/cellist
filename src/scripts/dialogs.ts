@@ -46,7 +46,7 @@ export function openTitle(t: Title, owner: Member | undefined, redraw: () => voi
       <div class="mt-4 flex flex-wrap gap-2">
         <button type="button" data-later class="btn">Sıradakilere ekle</button>
         <button type="button" data-remove class="btn">Listemden çıkar</button>
-      </div>` : '<p class="mt-6 text-[14px] text-mute">Puan vermek ve listene eklemek için giriş yap.</p>'}
+      </div>` : ''}
     </div>${CLOSE}</div>`;
   show();
   if (!me) return;

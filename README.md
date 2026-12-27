@@ -2,7 +2,7 @@
 
 Kişisel film ve dizi listesi: izlediklerim, puanlarım ve izleyeceklerim. Cellocation ile aynı teknolojiyi (Astro, TypeScript, Tailwind CSS) ve aynı renkleri kullanır.
 
-Bölümler: Cellist Seçkisi, Sıradakiler, IMDb Top 250 ve İzleme Listeleri. Listeler Supabase'de durur ve giriş ister; Top 250 herkese açıktır.
+Bölümler: Cellist Seçkisi, Sıradakiler, IMDb Top 250 ve İzleme Listeleri. Listeler Supabase'de durur. Linke sahip herkes yöneticinin Seçki ve Sıradakiler listelerini ve Top 250'yi görür; üyelerin listeleri giriş ister, notları sadece yazan görür.
 
 Yayın adresi: https://celilozyurt.github.io/cellist/ (her gönderimde ve haftada bir kendiliğinden yenilenir)
 

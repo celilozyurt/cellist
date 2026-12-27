@@ -16,9 +16,10 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
         <a href="#izlediklerim" data-page="izlediklerim" class="sec">Cellist Seçkisi</a>
         <a href="#izleyeceklerim" data-page="izleyeceklerim" class="sec">Sıradakiler</a>
         <a href="#top250" data-page="top250" class="sec">IMDb Top 250</a>
-        <a href="#listeler" data-page="listeler" class="sec">İzleme Listeleri</a>
+        <a href="#listeler" data-page="listeler" id="listsNav" class="sec" hidden>İzleme Listeleri</a>
       </nav>
       <div class="flex gap-2">
+        <a href="#giris" id="signin" class="btn no-underline" hidden>Giriş yap</a>
         <button id="add" type="button" class="btn btn-main" hidden>Ekle</button>
         <!-- Kişi simgesi ve açılan menüsü; Yönetim paneli sadece yöneticide görünür -->
         <div id="accountBox" class="relative" hidden>

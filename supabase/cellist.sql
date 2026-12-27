@@ -197,6 +197,23 @@ drop policy if exists "yonetici gunceller" on public.cl_titles;
 create policy "yonetici gunceller" on public.cl_titles for update to authenticated using (public.cl_is_admin()) with check (public.cl_is_admin());
 grant update on public.cl_titles to authenticated;
 
+-- ---------- Girişsiz ziyaretçiler ----------
+-- Linke sahip herkes, giriş yapmadan yöneticinin listesini ve puanlarını görür; hiçbir şey değiştiremez.
+-- Diğer üyelerin listeleri ve bütün notlar kapalı kalır.
+create or replace function public.cl_owner() returns uuid
+language sql stable security definer set search_path = '' as $$
+  select user_id from public.cl_members where is_admin order by created_at limit 1;
+$$;
+grant execute on function public.cl_owner() to anon, authenticated;
+
+drop policy if exists "herkes yoneticiyi gorur" on public.cl_members;
+create policy "herkes yoneticiyi gorur" on public.cl_members for select to anon using (user_id = (select public.cl_owner()));
+drop policy if exists "herkes yoneticinin listesini gorur" on public.cl_entries;
+create policy "herkes yoneticinin listesini gorur" on public.cl_entries for select to anon using (user_id = (select public.cl_owner()));
+drop policy if exists "herkes okur" on public.cl_titles;
+create policy "herkes okur" on public.cl_titles for select to anon using (true);
+grant select on public.cl_members, public.cl_entries, public.cl_titles to anon;
+
 -- ---------- Cellocation yöneticisi burada da yönetici olur ----------
 insert into public.cl_members (user_id, name, is_admin)
 select user_id, 'Celil', true from public.admins
