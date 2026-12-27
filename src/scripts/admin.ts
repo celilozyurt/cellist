@@ -16,7 +16,8 @@ export function newPassword(): string {
   return s;
 }
 
-const siteUrl = () => location.origin + location.pathname;
+/** Bilgisayardaki önizlemeden eklense bile üyeye yayındaki adres gitsin */
+const siteUrl = () => `${import.meta.env.SITE}${import.meta.env.BASE_URL.replace(/\/$/, '')}/`;
 const seen = (iso: string | null) =>
   iso ? `Son giriş: ${new Date(iso).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })}` : 'Henüz giriş yapmadı';
 
