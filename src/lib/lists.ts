@@ -1,6 +1,7 @@
 // Üyelerin kendi açtığı listeler ve birbirine önerdiği filmler.
 // Kimse eklenmemiş liste özeldir; kişi eklenince o kişiler de listeyi görür ve film ekler.
 import { cellist, check, db, demo, entryOf, keepTitle, state } from './store';
+import { score } from './titles';
 import type { Item, Title } from './types';
 
 export interface List { id: string; owner: string; name: string; people: string[]; items: { titleId: string; by: string | null; at: string }[] }
@@ -62,6 +63,16 @@ export function received(): Item[] {
   const by = new Map<string, Rec[]>();
   for (const r of lists.recs) if (r.to === state.me?.userId) by.set(r.titleId, [...(by.get(r.titleId) ?? []), r]);
   return [...by].flatMap(([id, rs]) => item(id, `${new Intl.ListFormat('tr').format(rs.map((r) => nameOf(r.from)))} önerdi`, rs[0].at));
+}
+/** Benim önerdiklerim; yanında önerdiğim kişinin o filmle ne yaptığı yazar */
+export function sent(): Item[] {
+  const to = new Map<string, Rec[]>();
+  for (const r of lists.recs) if (r.from === state.me?.userId) to.set(r.titleId, [...(to.get(r.titleId) ?? []), r]);
+  const did = (r: Rec) => {
+    const e = entryOf(r.to, r.titleId);
+    return !e ? 'henüz eklemedi' : e.status === 'izlenecek' ? 'sırasına ekledi' : e.rating == null ? 'izledi' : `izledi, ${score(e.rating)} verdi`;
+  };
+  return [...to].flatMap(([id, rs]) => item(id, rs.map((r) => `${nameOf(r.to)} ${did(r)}`).join('; '), rs[0].at));
 }
 /** Listeme almadığım ya da puanlamadığım öneriler */
 export const waiting = () => received().filter((i) => !i.e).length;

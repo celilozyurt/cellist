@@ -10,7 +10,7 @@ import { card, esc, poster, row } from './parts';
 const { state } = store;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-const PAGES = ['izlediklerim', 'izleyeceklerim', 'top250', 'eniyiler', 'listeler', 'liste', 'ozel', 'onerilen', 'yonetim', 'giris'] as const;
+const PAGES = ['izlediklerim', 'izleyeceklerim', 'top250', 'eniyiler', 'listeler', 'liste', 'ozel', 'onerilen', 'onerdigim', 'yonetim', 'giris'] as const;
 type Page = (typeof PAGES)[number];
 let page: Page = 'izlediklerim';
 /** "liste" sayfasında açık olan üye ve listesi */
@@ -34,7 +34,7 @@ const S: Record<Sort, string> = {
 };
 const status = (): Status => (page === 'liste' ? memberStatus : page === 'izleyeceklerim' ? 'izlenecek' : 'izlendi');
 const isTop = () => page === 'top250' || page === 'eniyiler';
-const isShared = () => page === 'ozel' || page === 'onerilen';
+const isShared = () => page === 'ozel' || page === 'onerilen' || page === 'onerdigim';
 const owner = () => (page === 'liste' ? member : isTop() || isShared() ? undefined : state.me ?? store.siteOwner());
 const sorts = (): Sort[] =>
   page === 'eniyiler' ? ['rank', 'imdb', 'votes', 'year', 'name'] : isShared() ? ['added', 'imdb', 'year', 'name']
@@ -52,6 +52,7 @@ const topItem = (t: Title, i: number): Item => ({ t, e: store.entryOf(state.me?.
 function items(): Item[] {
   if (page === 'ozel') return openedList ? my.itemsOf(openedList) : [];
   if (page === 'onerilen') return my.received();
+  if (page === 'onerdigim') return my.sent();
   if (page === 'eniyiler') {
     // Belgesel ve konser kayıtları film sıralamasını doldurmasın; kategori seçilince görünürler
     const list = topKind === 'film' && f.genre !== 'Belgesel' ? store.best.film.filter((t) => !t.genres.includes('Belgesel')) : store.best[topKind];
@@ -81,6 +82,7 @@ const EMPTY: Record<string, string> = {
   liste: 'Bu liste henüz boş.',
   ozel: 'Bu liste henüz boş. Yukarıdaki Film ekle düğmesiyle başla ya da bir filmi açıp bu listeyi seç.',
   onerilen: 'Sana önerilen bir şey yok. Bir üye sana film önerince burada görünür.',
+  onerdigim: 'Henüz kimseye film önermedin. Bir filmi açıp Üyeye öner bölümünden kişiyi seç.',
 };
 
 function draw() {
@@ -123,6 +125,8 @@ function drawLists() {
     return line(`#ozel/${esc(l.id)}`, l.name, [my.sharing(l), counts(all) || 'Henüz boş'], select(all, noFilter('added')));
   });
   const inbox = recs.length ? [line('#onerilen', 'Bana önerilenler', [counts(recs)], recs)] : [];
+  const given = my.sent();
+  if (given.length) inbox.push(line('#onerdigim', 'Önerdiklerim', [counts(given)], given));
   const people = state.members.map((m) => {
     const seen = listOf(m.userId, 'izlendi');
     return line(`#liste/${esc(m.userId)}`, m.name, [`İzledi: ${counts(seen) || 'henüz yok'}`, `İzleyecek: ${counts(listOf(m.userId, 'izlenecek')) || 'henüz yok'}`], select(seen, noFilter('mine')));
@@ -243,6 +247,7 @@ function route() {
     $('memberHead').innerHTML = `<h1 class="text-[26px]">${esc(member!.name)}</h1><div class="seg" role="group" aria-label="Liste">
       ${([['izlendi', 'İzledikleri'], ['izlenecek', 'İzleyecekleri']] as const).map(([v, l]) => `<button type="button" data-s="${v}" aria-pressed="${v === memberStatus}">${l}</button>`).join('')}</div>`;
   if (page === 'onerilen') $('memberHead').innerHTML = '<h1 class="text-[26px]">Bana önerilenler</h1>';
+  if (page === 'onerdigim') $('memberHead').innerHTML = '<h1 class="text-[26px]">Önerdiklerim</h1>';
   if (page === 'ozel' && openedList)
     $('memberHead').innerHTML = `<div class="min-w-0 flex-1"><h1 class="text-[26px] break-words">${esc(openedList.name)}</h1><p class="mt-1 text-[14px] text-mute">${esc(my.sharing(openedList))}</p></div>
       <div class="flex gap-2"><button type="button" data-addhere class="btn btn-main">Film ekle</button>
@@ -287,7 +292,7 @@ function ready() {
   $('menuName').textContent = state.me?.name ?? '';
   $('menuLogin').textContent = store.showLogin(state.email);
   route();
-  my.loadMine().then(() => { drawBadge(); if (page === 'listeler' || location.hash.startsWith('#ozel') || page === 'onerilen') route(); }, console.warn);
+  my.loadMine().then(() => { drawBadge(); if (page === 'listeler' || isShared() || location.hash.startsWith('#ozel')) route(); }, console.warn);
   posters();
   if (!store.demo) store.refreshRatings().then(() => { if (page !== 'listeler') draw(); }, console.warn);
 }
