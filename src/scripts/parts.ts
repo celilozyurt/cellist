@@ -37,14 +37,15 @@ export const card = (i: Item) => `<li><button type="button" class="card" data-id
   ${poster(i.t)}
   <span class="mt-3 flex min-h-6 items-center gap-2.5">${i.rank ? `<span class="font-display text-[13px] font-bold text-mute tabular-nums">${i.rank}.</span>` : ''}${mine(i)}${imdb(i.t)}</span>
   <span class="mt-1 block font-display text-[14.5px] leading-snug font-semibold">${esc(i.t.name)}</span>
-  <span class="mt-0.5 block text-[13px] text-mute">${meta(i.t)}</span>
+  <span class="mt-0.5 block text-[13px] text-mute">${meta(i.t)}</span>${i.by ? `
+  <span class="mt-0.5 block text-[13px] text-accent-ink">${esc(i.by)}</span>` : ''}
 </button></li>`;
 
 export const row = (i: Item) => `<li><button type="button" class="row${i.rank ? ' ranked' : ''}" data-id="${i.t.id}">
   ${i.rank ? `<span class="text-right font-display text-[14px] font-bold text-mute tabular-nums">${i.rank}</span>` : ''}
   ${poster(i.t)}
   <span class="min-w-0"><span class="block truncate font-display text-[15px] font-semibold">${esc(i.t.name)}</span>
-    <span class="block truncate text-[13px] text-mute">${i.t.original ? `${esc(i.t.original)}, ` : ''}${meta(i.t)}</span></span>
+    <span class="block truncate text-[13px] text-mute">${i.t.original ? `${esc(i.t.original)}, ` : ''}${meta(i.t)}${i.by ? `, <span class="text-accent-ink">${esc(i.by)}</span>` : ''}</span></span>
   <span class="text-[13px] text-mute max-md:hidden">${esc(i.t.genres.join(', '))}</span>
   <span class="flex items-center justify-end gap-3">${imdb(i.t)}<span class="flex min-w-9 justify-end gap-2">${mine(i)}</span></span>
 </button></li>`;

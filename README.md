@@ -2,7 +2,7 @@
 
 Kişisel film ve dizi listesi: izlediklerim, puanlarım ve izleyeceklerim. Cellocation ile aynı teknolojiyi (Astro, TypeScript, Tailwind CSS) ve aynı renkleri kullanır.
 
-Bölümler: Cellist Seçkisi, Sıradakiler, IMDb Top 250 ve İzleme Listeleri. Listeler Supabase'de durur. Linke sahip herkes yöneticinin Seçki ve Sıradakiler listelerini ve Top 250'yi görür; üyelerin listeleri giriş ister, notları sadece yazan görür.
+Bölümler: Cellist Seçkisi, Sıradakiler, IMDb Top 250, En İyiler ve İzleme Listeleri. Listeler Supabase'de durur. Linke sahip herkes yöneticinin Seçki ve Sıradakiler listelerini, Top 250'yi ve En İyiler'i görür; üyelerin listeleri giriş ister, notları sadece yazan görür. Üyeler özel ya da paylaşımlı listeler açar, birbirine film önerir ve not defterinden toplu ekleme yapar.
 
 Yayın adresi: https://celilozyurt.github.io/cellist/ (her gönderimde ve haftada bir kendiliğinden yenilenir)
 
@@ -31,17 +31,21 @@ Yönetici, Yönetim paneline TMDB anahtarını bir kez girer; afişler ve Türk�
 
 ## Top 250 listesini yenilemek
 
-`npm.cmd run top250` IMDb'nin yayınladığı verilerle `public/data/top250.json` dosyasını yeniden üretir. `TMDB_TOKEN` ortam değişkeni varsa afişleri ve Türkçe adları da alır. Anahtarı repoya yazma.
+`npm.cmd run top250` IMDb'nin yayınladığı verilerle `public/data/top250.json` dosyasını yeniden üretir. En İyiler sayfasının listesi (`best.json`) ve IMDb puanları da aynı komutla yenilenir.
+
+Türkçe adlar, afişler ve ülke filtresi için GitHub'da bu reponun Settings, Secrets and variables, Actions bölümüne `TMDB_KEY` adıyla TMDB anahtarı eklenir. Anahtarı repoya yazma. İlk çalışmada binlerce yapım sorulduğu için yayın 10 dakikadan uzun sürebilir, sonrakiler kısadır.
 
 ## Klasörler
 
 ```
 src/data/sample.ts      ← örnek liste (veritabanı bağlı değilken) ve çizilmiş afişler
 src/lib/store.ts        ← veriyi okuyan ve yazan kısım (Supabase ya da örnek)
+src/lib/lists.ts        ← üyelerin listeleri ve öneriler
+src/lib/notes.ts        ← yapıştırılan nottan film adlarını ayırma
 src/lib/titles.ts       ← filtreleme, sıralama, özet
 src/scripts/app.ts      ← bölümler, filtreler, giriş ekranı
-src/scripts/dialogs.ts  ← film ve hesap pencereleri
+src/scripts/dialogs.ts  ← film, liste, ayarlar ve ekleme pencereleri
 src/scripts/parts.ts    ← afiş, kart, satır, rozetler
 supabase/cellist.sql    ← tablolar ve güvenlik kuralları
-scripts/top250.mjs      ← Top 250 listesini üretir
+scripts/top250.mjs      ← Top 250 ve En İyiler listelerini üretir
 ```

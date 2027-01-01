@@ -35,7 +35,7 @@ export async function lookup(t: Title, key: string): Promise<Title | null> {
 }
 
 /* ---------- Arama ---------- */
-export interface Hit { tmdb: number; kind: Title['kind']; name: string; year: number; poster: string }
+export interface Hit { tmdb: number; kind: Title['kind']; name: string; /** Asıl dildeki adı */ original: string; year: number; poster: string }
 
 const PATH = /^\/[\w-]+\.(jpg|png)$/;
 const GENRES: Record<number, string[]> = {
@@ -49,7 +49,7 @@ export async function search(q: string, key: string): Promise<Hit[]> {
   const d = await get<{ results: (Found & { id: number; media_type: string; release_date?: string; first_air_date?: string })[] }>(
     `search/multi?query=${encodeURIComponent(q)}&language=tr-TR&include_adult=false`, key);
   return d.results.filter((r) => r.media_type === 'movie' || r.media_type === 'tv').slice(0, 12).map((r) => ({
-    tmdb: r.id, kind: r.media_type === 'movie' ? 'film' : 'dizi', name: r.title ?? r.name ?? '',
+    tmdb: r.id, kind: r.media_type === 'movie' ? 'film' : 'dizi', name: r.title ?? r.name ?? '', original: r.original_title ?? r.original_name ?? '',
     year: yearOf(r.release_date ?? r.first_air_date), poster: PATH.test(r.poster_path ?? '') ? r.poster_path! : '',
   }));
 }

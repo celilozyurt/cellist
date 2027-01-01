@@ -12,6 +12,8 @@ export interface Title {
   votes: number | null;
   /** TMDB'deki afişin yolu (/abc.jpg). Resim bizde durmaz, TMDB'den gösterilir. Boşsa afiş çizilir. */
   poster: string;
+  /** Yapım ülkeleri (TR, US). Sadece En İyiler sayfasındaki yapımlarda bulunur. */
+  countries?: string[];
 }
 
 export type Status = 'izlendi' | 'izlenecek';
@@ -30,4 +32,4 @@ export interface Entry {
 export interface Member { userId: string; name: string; isAdmin: boolean }
 
 /** Ekranda gösterilen satır: film + listesi açık olan kişinin kaydı + Cellist puanı */
-export interface Item { t: Title; e?: Entry; cellist: number | null; rank?: number }
+export interface Item { t: Title; e?: Entry; cellist: number | null; rank?: number; /** Listeye ekleyen ya da öneren kişi */ by?: string; /** Listeye eklendiği an */ at?: string }

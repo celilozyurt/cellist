@@ -28,7 +28,15 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # TMDB'den bir kez alınan ad, afiş ve ülke bilgileri; her çalışmada yeniden sorulmasın
+      - uses: actions/cache@v4
+        with:
+          path: .cache
+          key: tmdb-${{ github.run_id }}
+          restore-keys: tmdb-
       - run: npm run top250
+        env:
+          TMDB_KEY: ${{ secrets.TMDB_KEY }}
         continue-on-error: true   # IMDb'ye ulaşılamazsa repodaki son liste yayınlanır
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3

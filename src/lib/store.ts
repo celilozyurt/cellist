@@ -33,7 +33,9 @@ export const entryOf = (userId: string | undefined, titleId: string) => (userId 
 export const siteOwner = () => state.members.find((m) => m.isAdmin);
 export const cellist = (titleId: string) => entryOf(siteOwner()?.userId, titleId)?.rating ?? null;
 
-function check<T>(r: { data: T; error: { message: string } | null }): T {
+/** Veritabanı bağlantısı; lists.ts da kullanır */
+export const db = () => sb;
+export function check<T>(r: { data: T; error: { message: string } | null }): T {
   if (r.error) throw new Error(r.error.message);
   return r.data;
 }
@@ -58,6 +60,19 @@ async function loadTop() {
     for (const t of d[kind]) state.titles.set(t.id, t);
   }
 }
+
+/** En İyiler sayfasındaki yapımlar, en iyiden başlayarak. Dosya büyük olduğu için sayfa ilk açıldığında indirilir. */
+export const best = { film: [] as Title[], dizi: [] as Title[] };
+type BestRow = [string, string, string, number, number[], number, number, string, string];
+let bestLoad: Promise<void> | undefined;
+export const loadBest = () => (bestLoad ??= (async () => {
+  const r = await fetch(`${import.meta.env.BASE_URL.replace(/\/$/, '')}/data/best.json`);
+  if (!r.ok) throw new Error('En İyiler listesi okunamadı');
+  const d = (await r.json()) as { genres: string[]; film: BestRow[]; dizi: BestRow[] };
+  for (const kind of ['film', 'dizi'] as const)
+    best[kind] = d[kind].map(([id, name, original, year, genres, imdb, votes, poster, countries]) =>
+      ({ id, name, original, kind, year, genres: genres.map((g) => d.genres[g]), imdb: imdb / 10, votes, poster, countries: countries ? countries.split(' ') : [] }));
+})().catch((e) => { bestLoad = undefined; throw e; }));
 
 interface EntryRow { user_id: string; title_id: string; status: Entry['status']; rating: number | null; rated_at: string | null }
 
@@ -116,13 +131,18 @@ export async function changePassword(password: string) {
   if (error) throw new Error(error.message);
 }
 
+/** Filmi ortak kataloğa ekler; zaten varsa dokunmaz */
+export async function keepTitle(titleId: string) {
+  const { id, name, original, kind, year, genres, imdb, votes, poster } = state.titles.get(titleId)!;
+  check(await sb.from('cl_titles').upsert({ id, name, original, kind, year, genres, imdb, votes, poster }, { onConflict: 'id', ignoreDuplicates: true }));
+}
+
 /** Kaydı yazar. next null ise listeden çıkarır. */
 export async function save(titleId: string, next: Pick<Entry, 'status' | 'rating' | 'ratedAt'> | null) {
   const userId = state.me!.userId;
   if (!demo) {
     if (next) {
-      const { id, name, original, kind, year, genres, imdb, votes, poster } = state.titles.get(titleId)!;
-      check(await sb.from('cl_titles').upsert({ id, name, original, kind, year, genres, imdb, votes, poster }, { onConflict: 'id', ignoreDuplicates: true }));
+      await keepTitle(titleId);
       check(await sb.from('cl_entries').upsert({ user_id: userId, title_id: titleId, status: next.status, rating: next.rating, rated_at: next.ratedAt || null }));
     } else {
       check(await sb.from('cl_notes').delete().eq('user_id', userId).eq('title_id', titleId));

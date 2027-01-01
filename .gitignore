@@ -4,3 +4,4 @@ dist/
 .DS_Store
 # Kişisel IMDb dışa aktarma dosyaları repoya girmesin
 *.csv
+.cache/

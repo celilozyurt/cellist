@@ -214,6 +214,99 @@ drop policy if exists "herkes okur" on public.cl_titles;
 create policy "herkes okur" on public.cl_titles for select to anon using (true);
 grant select on public.cl_members, public.cl_entries, public.cl_titles to anon;
 
+-- ---------- Üyelerin listeleri ve öneriler ----------
+-- Her üye istediği kadar liste açar. Listeye kişi eklenmezse liste özeldir, sadece açan görür.
+-- Eklenen kişiler listeyi görür ve film ekler. Yönetici de başkasının özel listesini siteden göremez.
+create table if not exists public.cl_lists (
+  id         uuid primary key default gen_random_uuid(),
+  owner      uuid not null default auth.uid() references public.cl_members(user_id) on delete cascade,
+  name       text not null check (length(trim(name)) between 1 and 60),
+  created_at timestamptz not null default now()
+);
+create table if not exists public.cl_list_people (
+  list_id uuid not null references public.cl_lists(id) on delete cascade,
+  user_id uuid not null references public.cl_members(user_id) on delete cascade,
+  primary key (list_id, user_id)
+);
+create table if not exists public.cl_list_items (
+  list_id  uuid not null references public.cl_lists(id) on delete cascade,
+  title_id text not null references public.cl_titles(id),
+  added_by uuid default auth.uid() references public.cl_members(user_id) on delete set null,
+  added_at timestamptz not null default now(),
+  primary key (list_id, title_id)
+);
+-- Bir üyenin diğerine önerdiği filmler
+create table if not exists public.cl_recs (
+  from_user  uuid not null default auth.uid() references public.cl_members(user_id) on delete cascade,
+  to_user    uuid not null references public.cl_members(user_id) on delete cascade,
+  title_id   text not null references public.cl_titles(id),
+  created_at timestamptz not null default now(),
+  primary key (to_user, title_id, from_user),
+  check (from_user <> to_user)
+);
+
+create or replace function public.cl_owns_list(p_list uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select public.cl_is_member() and exists (select 1 from public.cl_lists where id = p_list and owner = (select auth.uid()));
+$$;
+create or replace function public.cl_sees_list(p_list uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select public.cl_owns_list(p_list)
+      or exists (select 1 from public.cl_list_people where list_id = p_list and user_id = (select auth.uid()));
+$$;
+
+alter table public.cl_lists       enable row level security;
+alter table public.cl_list_people enable row level security;
+alter table public.cl_list_items  enable row level security;
+alter table public.cl_recs        enable row level security;
+
+drop policy if exists "sahibi ve eklenenler gorur" on public.cl_lists;
+create policy "sahibi ve eklenenler gorur" on public.cl_lists for select to authenticated using (owner = (select auth.uid()) or public.cl_sees_list(id));
+drop policy if exists "uye acar" on public.cl_lists;
+create policy "uye acar" on public.cl_lists for insert to authenticated with check (owner = (select auth.uid()) and public.cl_is_member());
+drop policy if exists "sahibi degistirir" on public.cl_lists;
+create policy "sahibi degistirir" on public.cl_lists for update to authenticated using (owner = (select auth.uid())) with check (owner = (select auth.uid()));
+drop policy if exists "sahibi siler" on public.cl_lists;
+create policy "sahibi siler" on public.cl_lists for delete to authenticated using (owner = (select auth.uid()));
+
+drop policy if exists "listeyi goren gorur" on public.cl_list_people;
+create policy "listeyi goren gorur" on public.cl_list_people for select to authenticated using (public.cl_sees_list(list_id));
+drop policy if exists "sahibi ekler" on public.cl_list_people;
+create policy "sahibi ekler" on public.cl_list_people for insert to authenticated with check (public.cl_owns_list(list_id) and user_id <> (select auth.uid()));
+drop policy if exists "sahibi cikarir kisi ayrilir" on public.cl_list_people;
+create policy "sahibi cikarir kisi ayrilir" on public.cl_list_people for delete to authenticated using (public.cl_owns_list(list_id) or user_id = (select auth.uid()));
+
+drop policy if exists "listeyi goren gorur" on public.cl_list_items;
+create policy "listeyi goren gorur" on public.cl_list_items for select to authenticated using (public.cl_sees_list(list_id));
+drop policy if exists "listeyi goren ekler" on public.cl_list_items;
+create policy "listeyi goren ekler" on public.cl_list_items for insert to authenticated with check (public.cl_sees_list(list_id) and added_by = (select auth.uid()));
+drop policy if exists "sahibi ya da ekleyen cikarir" on public.cl_list_items;
+create policy "sahibi ya da ekleyen cikarir" on public.cl_list_items for delete to authenticated
+  using (public.cl_owns_list(list_id) or (added_by = (select auth.uid()) and public.cl_sees_list(list_id)));
+
+drop policy if exists "oneren ve alan gorur" on public.cl_recs;
+create policy "oneren ve alan gorur" on public.cl_recs for select to authenticated using ((select auth.uid()) in (from_user, to_user));
+drop policy if exists "uye onerir" on public.cl_recs;
+create policy "uye onerir" on public.cl_recs for insert to authenticated with check (from_user = (select auth.uid()) and public.cl_is_member());
+drop policy if exists "oneren ve alan siler" on public.cl_recs;
+create policy "oneren ve alan siler" on public.cl_recs for delete to authenticated using ((select auth.uid()) in (from_user, to_user));
+
+-- Sitenin tek istekte okuduğu paket. Yukarıdaki kurallar burada da geçerlidir (security invoker).
+create or replace function public.cl_my_lists() returns json
+language sql stable security invoker set search_path = '' as $$
+  select json_build_object(
+    'lists',  (select coalesce(json_agg(l order by l.created_at), '[]') from public.cl_lists l),
+    'people', (select coalesce(json_agg(p), '[]') from public.cl_list_people p),
+    'items',  (select coalesce(json_agg(i order by i.added_at), '[]') from public.cl_list_items i),
+    'recs',   (select coalesce(json_agg(r order by r.created_at desc), '[]') from public.cl_recs r));
+$$;
+
+revoke all on public.cl_lists, public.cl_list_people, public.cl_list_items, public.cl_recs from anon, authenticated;
+grant select, insert, delete on public.cl_lists, public.cl_list_people, public.cl_list_items, public.cl_recs to authenticated;
+grant update (name) on public.cl_lists to authenticated;
+revoke execute on function public.cl_owns_list(uuid), public.cl_sees_list(uuid), public.cl_my_lists() from public, anon;
+grant execute on function public.cl_owns_list(uuid), public.cl_sees_list(uuid), public.cl_my_lists() to authenticated;
+
 -- ---------- Cellocation yöneticisi burada da yönetici olur ----------
 insert into public.cl_members (user_id, name, is_admin)
 select user_id, 'Celil', true from public.admins
