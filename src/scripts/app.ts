@@ -23,6 +23,9 @@ let topKind: Title['kind'] = 'film';
 /** En İyiler binlerce yapım olabilir; ekrana parça parça çizilir */
 const STEP = 100;
 let limit = STEP;
+/** Cellist Seçkisi'nde sadece izlenip puanlanmamış olanlar mı görünsün? */
+let onlyUnrated = false;
+const unrated = (): Item[] => (state.me ? listOf(state.me.userId, 'izlendi').filter((i) => i.e?.rating == null) : []);
 let view: 'grid' | 'rows' = 'grid';
 const f: Filter = noFilter('recent');
 
@@ -84,7 +87,12 @@ function draw() {
   if (page === 'yonetim') return; // formu silmemek için bir kez çizilir
   if (needsLogin()) return; // giriş formu açık, üstüne çizme
   if (page === 'listeler') return drawLists();
-  const all = items();
+  const waiting = page === 'izlediklerim' ? unrated() : [];
+  if (!waiting.length) onlyUnrated = false;
+  $('unrated').hidden = !waiting.length;
+  $('unrated').textContent = `Puan bekleyen ${waiting.length}`;
+  $('unrated').setAttribute('aria-pressed', String(onlyUnrated));
+  const all = onlyUnrated ? waiting : items();
   let shown = select(all, f);
   // Süzülen listede sıra baştan sayılır: "en iyi Türk yapımları"nın ilki 1. olur
   if (page === 'eniyiler') shown = shown.map((i, n) => ({ ...i, rank: n + 1 }));
@@ -228,6 +236,7 @@ function route() {
     a.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   });
   Object.assign(f, noFilter(f.sort));
+  onlyUnrated = false;
   $<HTMLInputElement>('q').value = '';
   $('memberHead').hidden = page !== 'liste' && !(isShared() && state.me);
   if (page === 'liste')
@@ -326,8 +335,15 @@ $('list').addEventListener('click', (e) => {
   const t = state.titles.get(id) ?? store.best[topKind].find((x) => x.id === id);
   if (!t) return;
   state.titles.set(id, t); // En İyiler'den açılan film listeye eklenebilsin
-  openTitle(t, owner(), refresh);
+  openOne(t);
 });
+/** Puan bekleyenlerde, puan verdikten sonra sıradakine geçilebilir */
+function openOne(t: Title) {
+  const queue = onlyUnrated ? select(unrated(), f).map((i) => i.t) : [];
+  const next = queue[queue.findIndex((x) => x.id === t.id) + 1] ?? queue.find((x) => x.id !== t.id);
+  openTitle(t, owner(), refresh, next && (() => openOne(next)));
+}
+$('unrated').addEventListener('click', () => { onlyUnrated = !onlyUnrated; draw(); });
 const refresh = () => { if (page !== 'listeler' && page !== 'yonetim') drawGenres(); draw(); drawBadge(); };
 /* Hesap menüsü: dışına tıklayınca, bir satır seçilince ya da Escape ile kapanır */
 const menu = (open: boolean) => { $('menu').hidden = !open; $('account').setAttribute('aria-expanded', String(open)); };

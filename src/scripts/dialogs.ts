@@ -26,7 +26,8 @@ dlg.addEventListener('click', (e) => {
 const show = () => { if (!dlg.open) dlg.showModal(); };
 
 /* ---------- Film penceresi ---------- */
-export function openTitle(t: Title, owner: Member | undefined, redraw: () => void) {
+/** next verilirse pencerede sıradaki filme geçen bir düğme çıkar */
+export function openTitle(t: Title, owner: Member | undefined, redraw: () => void, next?: () => void) {
   const me = state.me;
   const other = owner && owner.userId !== me?.userId ? store.entryOf(owner.userId, t.id) : undefined;
   body.innerHTML = `<div class="grid gap-6 p-5 sm:grid-cols-[220px_minmax(0,1fr)] sm:p-7">
@@ -43,6 +44,7 @@ export function openTitle(t: Title, owner: Member | undefined, redraw: () => voi
       ${me ? `<h3 class="mt-6 mb-2 text-[14px]">Benim puanım</h3>
       <div class="rate" role="group" aria-label="Puan ver">${Array.from({ length: 10 }, (_, i) => `<button type="button" data-rate="${i + 1}">${i + 1}</button>`).join('')}</div>
       <p data-state class="mt-2 min-h-5 text-[13px] text-mute" aria-live="polite"></p>
+      ${next ? '<button type="button" data-next class="btn mt-2">Sıradakine geç</button>' : ''}
       <label data-notebox class="mt-3 block"><span class="mb-2 block font-display text-[14px] font-bold">Notum</span>
         <textarea rows="3" maxlength="4000" class="box resize-y" placeholder="Aklında ne kaldı?" disabled></textarea></label>
       <div class="mt-4 flex flex-wrap gap-2">
@@ -55,6 +57,8 @@ export function openTitle(t: Title, owner: Member | undefined, redraw: () => voi
   show();
   if (!me) return;
 
+  // Geçmeden önce yazılmakta olan not kaydedilir
+  if (next) find('[data-next]').addEventListener('click', () => { flush?.(); flush = null; next(); });
   const say = (s: string) => { find('[data-state]').textContent = s; };
   const paint = (msg?: string) => {
     const e = store.entryOf(me.userId, t.id);
@@ -100,7 +104,7 @@ export function openTitle(t: Title, owner: Member | undefined, redraw: () => voi
     if ('new' in b.dataset) return openList(null, async (l) => {
       if (l) await my.addTo(l, t.id).catch(console.warn);
       redraw();
-      openTitle(t, owner, redraw);
+      openTitle(t, owner, redraw, next);
     });
     const on = b.getAttribute('aria-pressed') === 'true';
     const l = my.lists.all.find((x) => x.id === b.dataset.list);
